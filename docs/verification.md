@@ -10,6 +10,8 @@ On 26 December 2026, the local Linux test runs used Python 3.12 and 3.13 with SQ
 | `python3 verify.py` | Five groups passed on each version | A fresh home, zipapp install, four input formats, interactive reinstall, independent processes, actual stdio requests, live polling, backup recovery and forced resync |
 | `python3 evaluate.py` | Broad 10/12, strict 11/12 | Small retrieval diagnostic with one or two expected snippets per question and negative examples |
 
+[GitHub Actions run 1](https://github.com/waleedbin20/recall-local/actions/runs/51890803678) passed all nine combinations of Windows, macOS and Ubuntu with Python 3.10, 3.12 and 3.13. The follow-up workflow runs `python evaluate.py --check` and fails on any new miss outside the documented exceptions.
+
 The installed client smoke test starts the actual MCP process from its generated JSON config. It checks the handshake, tool list, a ChatGPT export search and confirmation history. It does not launch vendor applications. Ollama output validation uses simulated responses. Live local model quality, platform-specific launcher prompts, large personal archives, native application integrations and abrupt power loss require additional testing. A passing test suite does not guarantee that every future transcript format will work.
 
 ## Failures worth keeping

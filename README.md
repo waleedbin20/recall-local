@@ -1,5 +1,7 @@
 # Recall
 
+[Download the source ZIP](https://github.com/waleedbin20/recall-local/archive/refs/heads/main.zip) · [Check the latest build](https://github.com/waleedbin20/recall-local/actions/workflows/verify.yml)
+
 **Find what you asked, who answered and why a decision changed across your local AI sessions.** Recall indexes selected conversations on your computer and exposes evidence through a terminal and a read-only Model Context Protocol (MCP) server.
 
 [Watch the 26-second walkthrough](docs/recall-demo.mp4) · [Architecture](#architecture) · [Verification and limits](docs/verification.md) · [Setup skill](.agents/skills/recall-setup/SKILL.md)

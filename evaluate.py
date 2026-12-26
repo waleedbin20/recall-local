@@ -1,4 +1,5 @@
 """Tiny deterministic retrieval benchmark, using fictional data only."""
+import argparse
 import json
 from pathlib import Path
 import tempfile
@@ -50,18 +51,32 @@ def evaluate(strict):
         try:
             populate(db,Path(d))
             passed = 0
+            misses = set()
             for query,opts,expected in CASES:
                 hits = memory.search(db,query,limit=max(1,len(expected)),strict=strict,**opts)
                 text = ' '.join(h['body']+' '+h.get('context',{}).get('body','') for h in hits)
                 ok = all(x in text for x in expected) if expected else not hits
                 print('PASS' if ok else 'MISS',query,opts)
                 passed += int(ok)
+                if not ok:
+                    misses.add(query)
             print(f'{passed}/{len(CASES)} synthetic retrieval checks. No answer model evaluated.')
+            return misses
         finally:
             db.close()
 
 
 if __name__=='__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check',action='store_true',help='Fail on any new miss relative to the original baseline.')
+    args = parser.parse_args()
+    regressions = []
     for strict in (False,True):
         print("Strict" if strict else "Broad")
-        evaluate(strict)
+        misses = evaluate(strict)
+        known = {'Which datastore did we settle on?'}
+        if not strict:
+            known.add('What did we decide about Atlas payroll?')
+        regressions.extend(sorted(misses-known))
+    if args.check and regressions:
+        raise SystemExit('New retrieval regression: '+repr(regressions))
