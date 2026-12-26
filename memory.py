@@ -54,7 +54,7 @@ def digest(*data):
     return hashlib.sha256(json.dumps(data, ensure_ascii=False).encode()).hexdigest()[:24]
 
 
-def ingest(db, source, path, force=False):
+def ingest(db, source, path, force=False, on_session=None):
     path = path.resolve()
     key = source + ':' + str(path)
     stat = path.stat()
@@ -62,6 +62,9 @@ def ingest(db, source, path, force=False):
     if not force and db.execute('SELECT 1 FROM imports WHERE path=? AND size=? AND mtime=?', marker).fetchone():
         return None
     total = seen = 0
+    vectors = db.execute("SELECT 1 FROM sqlite_master WHERE name='vectors_v1'").fetchone()
+    if vectors:
+        db.execute('CREATE TEMP TABLE IF NOT EXISTS saved_vectors AS SELECT * FROM vectors_v1 LIMIT 0')
     with db:
         db.execute('BEGIN IMMEDIATE')
         for native, title, rows in read(path, source):
@@ -72,6 +75,9 @@ def ingest(db, source, path, force=False):
             # Replace a changed session as one transaction. Preserve confirmations
             # only while their exact supporting messages still exist.
             facts = db.execute('SELECT c.* FROM confirmed c JOIN turns t ON t.id=c.evidence WHERE t.sid=?', (sid,)).fetchall()
+            if vectors:
+                db.execute('DELETE FROM saved_vectors')
+                db.execute('INSERT INTO saved_vectors SELECT v.* FROM turns t JOIN vectors_v1 v ON v.tid=t.id WHERE t.sid=?',(sid,))
             db.execute('DELETE FROM sessions WHERE sid=?', (sid,))
             db.execute('INSERT INTO sessions VALUES(?,?,?,?)', (sid, source, title, str(path)))
             ids = set()
@@ -82,6 +88,11 @@ def ingest(db, source, path, force=False):
                 ids.add(tid)
                 db.execute('INSERT INTO turns(id,sid,seq,role,at,body) VALUES(?,?,?,?,?,?)', (tid, sid, seq, role, date, text))
             db.executemany('INSERT INTO confirmed VALUES(?,?,?,?,?)', [tuple(f) for f in facts if f['evidence'] in ids])
+            if vectors:
+                db.execute('INSERT INTO vectors_v1 SELECT v.* FROM saved_vectors v JOIN turns t ON t.id=v.tid')
+                db.execute('DELETE FROM saved_vectors')
+            if on_session:
+                on_session(db,source,path,sid,native,title,rows)
             total += len(ids)
         if not seen:
             raise ValueError('No readable user or assistant messages')

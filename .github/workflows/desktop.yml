@@ -1,0 +1,58 @@
+name: Recall Desktop
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'package*.json', '*.py', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: desktop/requirements.txt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: python -m pip install -r desktop/requirements.txt
+      - run: npm ci --no-audit --no-fund
+      - run: npm run prepare:app
+      - run: python -m unittest -v desktop.test_memory
+      - run: npm run freeze
+      - run: npm run win
+      - name: Install on a clean Windows runner
+        shell: pwsh
+        run: |
+          $installer = (Get-Item "desktop/out/Recall-Setup-*-x64.exe").FullName
+          $path = Join-Path $env:RUNNER_TEMP "Recall App"
+          $process = Start-Process -FilePath $installer -ArgumentList "/S /D=$path" -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Installer failed" }
+          $app = Join-Path $path "Recall.exe"
+          if (!(Test-Path $app)) { throw "Recall.exe missing after installation" }
+          node desktop/smoke.cjs "$app"
+          if ($LASTEXITCODE -ne 0) { throw "Installed app validation failed" }
+          Get-FileHash -Algorithm SHA256 $installer | Format-List
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: desktop-test-screens
+          path: desktop/captures/*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Recall-Windows-x64
+          path: desktop/out/Recall-Setup-*-x64.exe
+          if-no-files-found: error
+          compression-level: 0

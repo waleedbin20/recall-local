@@ -1,0 +1,6 @@
+Recall desktop ships the quantized ONNX all-MiniLM-L6-v2 model and tokenizer.
+Original model by the Sentence Transformers authors. ONNX conversion by Xenova.
+https://huggingface.co/Xenova/all-MiniLM-L6-v2
+Distributed without modification under Apache License 2.0 (Apache-2.0.txt).
+Inter by the Inter Project Authors, SIL Open Font License. See assets/Inter.txt.
+Lucide and xterm.js licenses are in assets.

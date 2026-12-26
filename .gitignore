@@ -8,3 +8,12 @@ __pycache__/
 *.env*
 conversations*.json
 .recall/
+node_modules/
+build/
+dist/
+desktop/model/
+desktop/assets/
+desktop/out/
+desktop/captures/
+*.spec
+*.log

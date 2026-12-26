@@ -118,7 +118,7 @@ def call(db, name, args):
     return dict(row,body=row['body'][offset:offset+4000],length=len(row['body']))
 
 
-def serve(db):
+def serve(db, additional=(), extension=None):
     versions = ('2024-11-05','2025-03-26','2025-06-18','2025-11-25')
     for line in sys.stdin.buffer:
         response = {'jsonrpc':'2.0','id':None}
@@ -135,9 +135,13 @@ def serve(db):
             elif method=='ping':
                 response['result'] = {}
             elif method=='tools/list':
-                response['result'] = {'tools':TOOLS}
+                response['result'] = {'tools':TOOLS+list(additional)}
             elif method=='tools/call':
-                result = call(db,params['name'],params.get('arguments',{}))
+                name, args = params['name'], params.get('arguments',{})
+                if extension and name in {t['name'] for t in additional}:
+                    result = extension(name,args)
+                else:
+                    result = call(db,name,args)
                 response['result'] = {'content':[{'type':'text','text':json.dumps(result,ensure_ascii=False)}]}
             else:
                 response['error'] = {'code':-32601,'message':'Unknown method'}
