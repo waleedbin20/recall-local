@@ -119,6 +119,8 @@ def read(path, source):
             try:
                 e = json.loads(line)
             except json.JSONDecodeError:
+                if source == 'antigravity':
+                    continue
                 raise ValueError(f'Incomplete or invalid JSON at line {i}') from None
             when = e.get('timestamp') or e.get('created_at')
             kind = e.get('type')

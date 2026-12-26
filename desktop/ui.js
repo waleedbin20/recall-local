@@ -49,30 +49,30 @@ let theme = localStorage.getItem('recall.theme') || 'light'
 function termTheme(t = theme) {
   return t === 'dark'
     ? {
-        background: '#19191d',
-        foreground: '#e8e8f1',
-        cursor: '#bcb1ff',
-        selectionBackground: '#534d73',
-      }
+      background: '#19191d',
+      foreground: '#e8e8f1',
+      cursor: '#bcb1ff',
+      selectionBackground: '#534d73',
+    }
     : {
-        background: '#fafafa',
-        foreground: '#1e1e26',
-        cursor: '#5e4ae3',
-        selectionBackground: '#d8d2ff',
-      }
+      background: '#fafafa',
+      foreground: '#1e1e26',
+      cursor: '#5e4ae3',
+      selectionBackground: '#d8d2ff',
+    }
 }
 function applyTheme(next) {
   theme = next === 'dark' ? 'dark' : 'light'
   document.documentElement.dataset.theme = theme
   try {
     localStorage.setItem('recall.theme', theme)
-  } catch {}
+  } catch { }
   if (typeof terms !== 'undefined') {
     for (const t of terms.values()) {
       t.x.options.theme = termTheme(theme)
     }
   }
-  if (window.recall?.call) window.recall.call('setTheme', { theme }).catch(() => {})
+  if (window.recall?.call) window.recall.call('setTheme', { theme }).catch(() => { })
 }
 
 const api = window.recall,
@@ -86,11 +86,11 @@ const fmt = (n) => (n == null ? '—' : n.toLocaleString('en-GB'))
 const date = (t) =>
   t
     ? new Date(t).toLocaleString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
     : 'Undated'
 const list = (body, empty = 'No sessions yet') =>
   '<div class="listbox">' + (body || '<div class="empty">' + esc(empty) + '</div>') + '</div>'
@@ -98,12 +98,12 @@ const line = (a, ic, t, d = '') =>
   B(
     a,
     ic +
-      '<span class="grow"><b>' +
-      esc(t) +
-      '</b><small>' +
-      esc(d) +
-      '</small></span>' +
-      I('ChevronRight', 15, 'quiet'),
+    '<span class="grow"><b>' +
+    esc(t) +
+    '</b><small>' +
+    esc(d) +
+    '</small></span>' +
+    I('ChevronRight', 15, 'quiet'),
     'entry',
   )
 const item = (a, n, t, d = '') => line(a, I(n, 17, 'sub'), t, d)
@@ -180,10 +180,10 @@ function modal(heading, body, footer = '', cls = '') {
   dlg.innerHTML =
     (heading
       ? '<div class="between modalhead"><h2>' +
-        esc(heading) +
-        '</h2>' +
-        icon('close', 'X', 'Close') +
-        '</div>'
+      esc(heading) +
+      '</h2>' +
+      icon('close', 'X', 'Close') +
+      '</div>'
       : '') +
     '<div class="content">' +
     body +
@@ -251,6 +251,7 @@ function side() {
    data.pins
      .map((p) => {
        let a = open.filter((s) => s.project === p)
+       let total = data.sessions.filter((s) => !s.archived && s.project === p).length
        return (
          B(
            'project:' + projects.indexOf(p),
@@ -258,6 +259,7 @@ function side() {
              '<span class="grow truncate">' +
              esc(base(p)) +
              '</span>' +
+             (a.length ? '' : '<span class="count">' + (total || '') + '</span>') +
              I(a.length ? 'ChevronDown' : 'ChevronRight', 13, 'quiet'),
            'nav project',
            p,
@@ -267,10 +269,10 @@ function side() {
      .join('') || B('projects', I('Pin') + 'Pin a project', 'nav')
  }
  <div class="between sectiontitle">Recent</div>${data.sessions
-   .filter((s) => !s.archived && !open.includes(s))
-   .slice(0, 5)
-   .map(row)
-   .join('')}</div>
+      .filter((s) => !s.archived && !open.includes(s))
+      .slice(0, 5)
+      .map(row)
+      .join('')}</div>
  ${B('settings', status(data.status), 'local')}
  <div class="profile flex">${B('settings', '<span class="avatar">' + I('User', 15) + '</span><b class="grow">Settings</b>' + I('Settings2', 17, 'sub'), 'full')}</div></aside>`
 }
@@ -292,33 +294,33 @@ function library() {
     B(
       'open:' + s.sid,
       provider(idx(s)) +
-        '<span class="grow"><b class="truncate block">' +
-        esc(cleanTitle(s.title)) +
-        '</b><small>' +
-        esc(base(s.project)) +
-        ' · ' +
-        name(s) +
-        '</small></span>' +
-        (s.unread ? '<span class="warm flex">' + I('Inbox', 15) + s.unread + '</span>' : '') +
-        (live(s.sid)
-          ? '<span class="status flex">' + dot(s) + 'Running</span>'
-          : '<small>' + date(s.at) + '</small>') +
-        I('ChevronRight', 14, 'quiet'),
+      '<span class="grow"><b class="truncate block">' +
+      esc(cleanTitle(s.title)) +
+      '</b><small>' +
+      esc(base(s.project)) +
+      ' · ' +
+      name(s) +
+      '</small></span>' +
+      (s.unread ? '<span class="warm flex">' + I('Inbox', 15) + s.unread + '</span>' : '') +
+      (live(s.sid)
+        ? '<span class="status flex">' + dot(s) + 'Running</span>'
+        : '<small>' + date(s.at) + '</small>') +
+      I('ChevronRight', 14, 'quiet'),
       'entry',
     )
   const running = matches.filter((x) => live(x.sid)),
     rest = matches.filter((x) => !live(x.sid))
   return `<div class="between"><h1>${archive ? 'Archive' : 'Sessions'}</h1><div class="flex">${projectPicker()}${scope ? icon('pin:' + projects.indexOf(scope), data.pins.includes(scope) ? 'PinOff' : 'Pin', 'Toggle pin') : ''}${icon('archiveList', archive ? 'ArrowLeft' : 'Archive', archive ? 'Sessions' : 'Archive')}</div></div>
  <div class="filters" style="margin-top:22px">${['', ...types]
-   .filter((t) => !t || data.sessions.some((s) => s.source === t))
-   .map((t) =>
-     B(
-       'filter:' + t,
-       t ? logo(types.indexOf(t), 14) + providers[types.indexOf(t)] : 'All',
-       tool === t ? 'selected' : '',
-     ),
-   )
-   .join('')}</div>
+      .filter((t) => !t || data.sessions.some((s) => s.source === t))
+      .map((t) =>
+        B(
+          'filter:' + t,
+          t ? logo(types.indexOf(t), 14) + providers[types.indexOf(t)] : 'All',
+          tool === t ? 'selected' : '',
+        ),
+      )
+      .join('')}</div>
  ${running.length ? '<div class="sectionbar between"><h3>Running</h3>' + B('together', I('Columns3', 14) + 'Open side by side', 'row-action') + '</div>' + list(running.map(row).join('')) : ''}
  <div class="between sectionbar"><h3>History</h3><small>${fmt(rest.length)} sessions</small></div>${list(rest.slice(0, limit).map(row).join(''), 'No sessions in this view') + (rest.length > limit ? B('more', 'Show more', 'ctrl') : '')}`
 }
@@ -336,7 +338,7 @@ function memoryView() {
       B(
         'hit:' + h.id,
         logo(idx(h), 18) +
-          `<div class="grow"><small>${h.role === 'user' ? 'You · ' : ''}${name(h)} · ${esc(base(h.project))} · ${date(h.at)}</small><p class="prose">${esc(h.body)}</p></div>${I('ArrowUpRight', 15)}`,
+        `<div class="grow"><small>${h.role === 'user' ? 'You · ' : ''}${name(h)} · ${esc(base(h.project))} · ${date(h.at)}</small><p class="prose">${esc(h.body)}</p></div>${I('ArrowUpRight', 15)}`,
         'entry result',
         h.body.slice(0, 120),
       ),
@@ -351,23 +353,23 @@ function memoryView() {
  <div class="flex gap16 values">${old && !g.ambiguous ? '<span class="value old">' + esc(old.value) + '</span>' + I('ArrowRight', 19, 'quiet') : ''}<span class="value">${esc(now.value)}</span></div>
  ${g.ambiguous ? '<small class="warm">Check dates before relying on the order.</small>' : c && c.value !== now.value ? '<small class="warm">A later statement differs from your confirmation.</small>' : ''}
  <div class="evidence">${[now, old]
-   .filter(Boolean)
-   .map((x) =>
-     B(
-       'evidence:' + x.id,
-       logo(idx(x), 18) +
-         '<div class="grow"><small>You · ' +
-         name(x) +
-         ' · ' +
-         date(x.at) +
-         '</small><p>' +
-         esc(x.body) +
-         '</p></div>' +
-         I('ArrowUpRight', 15, 'quiet'),
-       'entry',
-     ),
-   )
-   .join('')}</div></div>`
+          .filter(Boolean)
+          .map((x) =>
+            B(
+              'evidence:' + x.id,
+              logo(idx(x), 18) +
+              '<div class="grow"><small>You · ' +
+              name(x) +
+              ' · ' +
+              date(x.at) +
+              '</small><p>' +
+              esc(x.body) +
+              '</p></div>' +
+              I('ArrowUpRight', 15, 'quiet'),
+              'entry',
+            ),
+          )
+          .join('')}</div></div>`
     })
     .join('')
   return `<div class="between"><h1>Memory</h1>${filters}</div><div class="memory-search field flex">${I('Search', 17, 'sub')}<input id="query" placeholder="Search sessions and decisions" aria-label="Search memory" value="${esc(query)}">${icon(query ? 'clear' : 'lookup', query ? 'X' : 'ArrowRight', query ? 'Clear search' : 'Search')}</div>
@@ -404,33 +406,33 @@ function analytics() {
  <div class="sectionbar between"><h3>Sessions by day</h3><small>Grouped by last activity</small></div><div class="listbox"><div class="hist">${vals.map((v, i) => `<div class="bar" title="${days[i].toDateString()} · ${totals[i]}"><div class="pile" style="height:${(totals[i] * 80) / max}%">${v.map((n, j) => (n ? '<i style="background:' + colors[j] + ';flex:' + n + '"></i>' : '')).join('')}</div><small>${days[i].getDate()}</small></div>`).join('')}</div>
  <div class="center legend">${used.map((t) => '<span class="flex tight"><i style="background:' + colors[types.indexOf(t)] + '"></i>' + providers[types.indexOf(t)] + '</span>').join('')}</div></div>
  <h3 class="sectionbar">By tool</h3>${list(
-   '<div class="data-row small"><span>Tool</span><span>Sessions</span><span>Messages</span><span>Input</span><span>Output</span></div>' +
-     used
-       .map((t) =>
-         B(
-           'tool:' + t,
-           '<span class="flex">' +
-             logo(types.indexOf(t), 18) +
-             providers[types.indexOf(t)] +
-             '</span>' +
-             keys
-               .map(
-                 (k) =>
-                   '<span>' +
-                   fmt(
-                     stat(
-                       rows.filter((s) => s.source === t),
-                       k,
-                     ),
-                   ) +
-                   '</span>',
-               )
-               .join(''),
-           'data-row',
-         ),
-       )
-       .join(''),
- )}
+    '<div class="data-row small"><span>Tool</span><span>Sessions</span><span>Messages</span><span>Input</span><span>Output</span></div>' +
+    used
+      .map((t) =>
+        B(
+          'tool:' + t,
+          '<span class="flex">' +
+          logo(types.indexOf(t), 18) +
+          providers[types.indexOf(t)] +
+          '</span>' +
+          keys
+            .map(
+              (k) =>
+                '<span>' +
+                fmt(
+                  stat(
+                    rows.filter((s) => s.source === t),
+                    k,
+                  ),
+                ) +
+                '</span>',
+            )
+            .join(''),
+          'data-row',
+        ),
+      )
+      .join(''),
+  )}
  <p class="small sectionbar">Token counts reported for ${rows.filter((x) => x.tokens_in != null).length} of ${rows.length} sessions. Missing counts are excluded.</p>`
 }
 function settings() {
@@ -438,9 +440,9 @@ function settings() {
  <div class="between sectionbar"><h3>Local histories</h3>${B('sources', 'Save sources', 'ctrl')}</div>${list(sources())}
  <p class="small block">Turning off a source keeps previous imports.</p>
  <div class="between sectionbar"><h3>Additional sources</h3><div class="flex"><select class="ctrl" id="kind" aria-label="Format">${options(
-   types.filter((t) => t !== 'recall').map((t) => [t, providers[types.indexOf(t)]]),
-   'manual',
- )}</select>${B('import', 'Add file', 'ctrl') + B('folder', 'Add folder', 'ctrl')}</div></div>
+    types.filter((t) => t !== 'recall').map((t) => [t, providers[types.indexOf(t)]]),
+    'manual',
+  )}</select>${B('import', 'Add file', 'ctrl') + B('folder', 'Add folder', 'ctrl')}</div></div>
  ${data.extras.length ? list(data.extras.map(([s, p], i) => '<div class="entry">' + logo(types.indexOf(s)) + '<span class="grow wrap">' + esc(p) + '</span>' + icon('remove:' + i, 'X', 'Stop syncing') + '</div>').join('')) : ''}
  <div class="sectionbar"><h3>Local memory</h3></div><div class="listbox decision"><p class="desc wrap">${esc(data.vault)} · Plaintext</p><p class="desc" id="counts">${fmt(data.sessions.length)} sessions · ${fmt(data.vectors)} indexed passages</p><div class="flex sectionbar">${B('backup', 'Back up', 'ctrl') + B('mcp', 'Connect an agent', 'ctrl') + B('sync', 'Sync now', 'ctrl')}</div></div>
  <p class="warm block" id="errors">${data.status.errors.map(esc).join(' · ')}</p>`

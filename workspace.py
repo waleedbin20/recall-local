@@ -62,6 +62,10 @@ def detect():
                 if f.is_file():
                     exe=str(f)
                     break
+        if source=='claude' and not exe and os.environ.get('APPDATA'):
+            bundled=sorted((Path(os.environ['APPDATA'])/'Claude'/'claude-code').glob('*/*/claude.exe'),key=lambda p:p.stat().st_mtime,reverse=True)
+            if bundled:
+                exe=str(bundled[0])
         found=any((root/path).is_file() for root in locations for path in paths[source])
         if os.name=='nt' and source=='chatgpt':
             packages=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'AppData/Local')))/'Packages'
@@ -178,11 +182,20 @@ def metadata(path,source):
     return folder,model,usage,skills,custom_title
 
 
+def _normalize_project(folder):
+    if not isinstance(folder,str) or not folder:
+        return ''
+    norm=os.path.normpath(folder)
+    # Collapse Claude Code worktrees back to the parent repo/project root.
+    m=re.split(r'[\\/]\.claude[\\/]worktrees[\\/]',norm,maxsplit=1,flags=re.I)
+    return os.path.normcase(m[0]) if m else os.path.normcase(norm)
+
+
 def record(db,source,path,sid,native,title,rows):
     folder,model,usage,skills,custom_title=metadata(path,source)
     if not isinstance(folder,str):
         folder=''
-    project=os.path.normcase(os.path.normpath(folder)) if folder else ''
+    project=_normalize_project(folder)
     first=next((adapters.strip_wrappers(r[3]) for r in rows if r[1]=='user'),'')
     for _,role,_,body in rows:
         if role=='user':

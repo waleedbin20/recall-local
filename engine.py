@@ -60,6 +60,13 @@ class Engine:
                 try:
                     if memory.ingest(db,source,path,force=str(path.resolve()) not in known,on_session=ws.record) is not None:
                         self.revision+=1
+                except ValueError as e:
+                    if 'No readable user or assistant messages' in str(e):
+                        st=path.stat()
+                        with db:
+                            db.execute('INSERT OR REPLACE INTO imports VALUES(?,?,?)',(source+':'+str(path.resolve()),st.st_size,st.st_mtime_ns))
+                    else:
+                        errors.append(f'{path.name} · {type(e).__name__}')
                 except Exception as e:
                     errors.append(f'{path.name} · {type(e).__name__}')
             def progress(done,total):
