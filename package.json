@@ -2,7 +2,7 @@
   "name": "recall-local",
   "productName": "Recall",
   "description": "A local workspace for your AI sessions and project decisions",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "Recall",
   "private": true,
   "main": "desktop/main.cjs",

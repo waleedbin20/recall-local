@@ -1,30 +1,41 @@
 # Recall Desktop
 
-[Windows builds](https://github.com/waleedbin20/recall-local/actions/workflows/desktop.yml) · [32-second walkthrough](desktop.mp4) · [Source formats](../README.md#choose-sources)
+[Windows builds](https://github.com/waleedbin20/recall-local/actions/workflows/desktop.yml) · [Earlier v0.2 walkthrough](desktop.mp4) · [Source formats](../README.md#choose-sources)
 
 ## First ten minutes
 
 1. Open the x64 installer from this private repository on Windows. It installs for the current user. Launch **Recall**. The preview is unsigned. Check the SHA-256 against the published checksum before opening it and respect device restrictions.
 2. Check the detected histories. Leave the sources you want selected and choose **Set up Recall**. For ChatGPT, select an authorized export ZIP or conversations JSON. To add a custom log directory later, choose its format in **Settings → Additional sources**.
-3. Watch the import status at the bottom left. **Settings** shows the vault path, passage count and import errors. If your conversations span different folders, open each one and use the project name at the top to assign the same project. Pin it from the header or **Projects**.
+3. Watch the import status at the bottom left. **Settings** shows the vault path, passage count and import errors. If your conversations span different folders, open each one and use **Details → Assign project** to assign the same project. Pin it from the filtered Sessions list or the pinned projects menu.
 4. Press **Ctrl K** and ask a question within the project. Filter by speaker or tool. Select a result to open the original conversation at that message. Search returns excerpts that you can verify. A connected agent can use these to compose a longer answer.
-5. Open **Decisions → Review**. Follow an evidence row to see the source. Select the value that applies and confirm. Recheck it when later messages disagree.
+5. Open **Memory → Review**. Follow an evidence row to see the source. Select the value that applies and confirm. Recheck it when later messages disagree.
 
 ![Two changes in one fictional project](desktop-decisions.png)
 
 ## Move work between tools
 
-Suppose you chose SQLite in Claude Code, switched to PostgreSQL in Antigravity and want Codex to implement the change. Confirm the database choice, save the rollback requirement under **Details**, then select **Hand off**. Choose the Codex session, review the text and **Send to inbox**. This writes to the local vault. It leaves the agents' original transcripts untouched.
+Use **Ctrl N** to open each tool, or open an imported conversation and select **Resume**. Give new sessions short names. Open **Sessions → Open side by side** to show up to three matching processes. **Alt 1**, **Alt 2** and **Alt 3** change the layout. Hiding a pane keeps its terminal running. Use the session menu to focus or stop a process. **Interrupt** sends Ctrl+C and may end a CLI. Closing Recall closes its managed processes. Save drafts before quitting.
 
-Open the receiving session and check **Inbox**. Use **Resume** if available. **Session context** in a resumed terminal combines session instructions, recorded skill names, confirmed project decisions and up to four recent incoming handoffs. Review and edit the draft. **Insert draft** turns line breaks and terminal control characters into spaces and limits the text to 16,000 characters. Check the prompt and destination before pressing Enter. A terminal application can react to individual keystrokes, so insert text only at a trusted input prompt. Imported text can contain misleading instructions.
+![Three active panes with synthetic provider histories](desktop-workspace.png)
 
-Press **Ctrl N** to start a fresh CLI in a folder you trust. Switch tabs or split two terminals. Running processes stay open while you browse other views. Closing a terminal stops its task. Quitting closes the managed processes. On reopening, use native resume for saved histories. Recall cannot take over a process already running in an external IDE.
+Suppose you chose SQLite in Claude Code, switched to PostgreSQL in Antigravity and want Codex to implement it.
+
+1. In **Memory**, confirm the choice. Save the rollback requirement under **Details** and optionally select the skill you want.
+2. In the sending pane choose **Hand off** and select the Codex session. Use **Context** to include the project, instructions, skill names, confirmed decisions and up to four recent handoffs. You can also add the latest saved message or selected terminal output. With no selection the output button uses recent nonempty lines. Inspect and edit the message, then select **Send to inbox**.
+3. In the receiving pane open **Review**. **Reply** writes back to the sender. **Insert in draft** adds the text without typing into the CLI. Check the terminal is at a trusted prompt and review the destination and text. Click the send arrow or press **Ctrl Enter**. Submission converts control characters and line breaks to spaces, writes one line to that process and sends Enter. Some interactive tools need a further Enter or approval. A terminal may react immediately to keystrokes. Never send untrusted instructions.
+
+![Incoming message alongside two offline workers](desktop-receive.png)
+
+Each launched process has a local inbox immediately. A fresh provider workspace and the provider's later indexed transcript are separate entries. To continue that exact provider conversation after quitting, use **Resume** on the imported transcript when available. **Start** on the original workspace opens a new process. Recall cannot take over an existing IDE window. Native tools control their own histories and usage reporting.
+
+**Offline rehearsal** — Start three **Recall Local** sessions. Send a question from the first to the second, insert it and submit. The search process returns up to three excerpts and evidence IDs. In its terminal, type `/inbox` to see message numbers. Type `/reply 12 Checked the schema` using the actual number to send a local reply directly to the originating session. Try `/decisions` to list candidate values or `/exit` to quit. Each local process runs its own model, searches the entire indexed vault, and retains its questions and answers separately so excerpts do not get indexed repeatedly. These are retrieval sessions. They do not generate code or call a cloud model.
 
 | Tool | Local discovery | Interactive control |
 | --- | --- | --- |
 | Claude Code | Project JSONL, including a custom CLAUDE_CONFIG_DIR | Installed `claude --resume ID` |
 | Codex | Session rollout JSONL, including a custom CODEX_HOME | Installed `codex resume ID` |
 | Antigravity | Readable app, CLI and IDE brain transcripts | Installed `agy --conversation ID` for CLI logs |
+| Recall Local | Included with the installer | Independent local search terminals and inbox replies |
 | ChatGPT | Windows installation hint and a user-selected export | Read and hand off imported history only |
 | Other | User-selected JSONL in the documented format | Read and hand off only |
 
@@ -57,11 +68,33 @@ flowchart TD
     H <--> I["Electron main and preload"]
     H --> J["Optional read-only MCP client"]
     I <--> K["Sandboxed workspace"]
-    I <--> L["Local agent terminals"]
+    I <--> L["Independent pseudo-terminals"]
+    L <--> N["Installed CLIs"]
+    L <--> O["Offline search workers"]
+    O <--> C
+    C <--> P["Session inboxes"]
+    P <--> H
     I --> M["Backups and Markdown"]
 ```
 
 The renderer uses local Inter and Lucide assets. Electron restricts IPC to the app window, blocks renderer web requests and external navigation, and launches the bundled engine over standard I/O. No listening server is required. The desktop engine and the separate MCP process use the same file. The old command-line tool supports keyword searches and manual confirmation independently.
+
+### Handoff state chart
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> Inbox : Send locally
+    Inbox --> Reviewed : Open message
+    Reviewed --> Draft : Reply to sender
+    Reviewed --> Editable : Insert
+    Editable --> Submitted : Send to ready process
+    Editable --> Discarded : Clear
+    Submitted --> [*]
+    Discarded --> [*]
+```
+
+A check mark records local delivery. Two checks mean the receiving pane opened the message. Neither confirms an agent completed a task.
 
 ### Memory state chart
 
@@ -115,7 +148,7 @@ npm run win
 
 Run `npm start` for development. For Linux packaging use `npm run linux` after freezing. The [Windows workflow](../.github/workflows/desktop.yml) installs the generated executable on a fresh runner, runs the installed binary with synthetic histories, and uploads the verified installer only on success. The desktop workflow also supports a manual rebuild from Actions. The Windows package is x64 only.
 
-**Test scope.** Four engine tests use a real embedding model with Python socket connections blocked. Five paraphrases must return the intended top result. Negative queries, project isolation, a reversal after confirmation, erasure, a long message, Markdown output and an MCP subprocess are checked separately. The Electron test uses eight fictional sessions, three source formats and two real pseudo-terminals with a deterministic stand-in CLI. It exercises import, pinning, search, source navigation, confirmation, usage, handoff, terminal input and restart. It fails on renderer HTTP requests or page errors. This is a small regression suite. It does not measure accuracy on personal histories, prove all operating-system processes stay offline or authenticate to third-party services.
+**Test scope.** Five engine tests use a real embedding model with Python socket connections blocked. Five paraphrases must return the intended top result. Negative queries, project isolation, a reversal after confirmation, erasure, a long message, Markdown output and an MCP subprocess are checked separately. The Electron test uses eight fictional sessions, three source formats and three simultaneous pseudo-terminals with stand-ins named `claude`, `codex` and `agy`. It checks resume arguments and routes a unique packet through each one. It then starts three independent bundled search processes. Each receives its own prompt, returns indexed evidence, reads its inbox and replies through the shared vault. It exercises import, pinning, search, source navigation, confirmation, usage, handoff, terminal input and restart. It fails on renderer HTTP requests or page errors. This is a small regression suite. It does not measure accuracy on personal histories, prove all operating-system processes stay offline or authenticate to third-party services.
 
 ### Packaged engine checks
 
@@ -128,4 +161,4 @@ python checks/zipcheck.py
 
 The Linux recovery test stopped the engine after 192 of 2,000 synthetic messages in 100 sessions. On restart it completed all 2,000 passages. It found a password reset from a credentials question, distinguished the first and latest database choices, rejected a malformed update and accepted the corrected message. The final count was 2,001. Notes and the inbox survived. SQLite integrity and foreign key checks passed.
 
-The export check imported a fictional ChatGPT ZIP, assigned it to Atlas, searched by meaning, produced a Markdown note, backed up the vault and forgot the original session. The four additional MCP tools were exercised against the backup. Another packaged Linux run used stand-ins named `agy` and `codex` to check the resume arguments for two different native session IDs in split view. No real provider received a prompt.
+The export check imported a fictional ChatGPT ZIP, assigned it to Atlas, searched by meaning, produced a Markdown note, backed up the vault and forgot the original session. The four additional MCP tools were exercised against the backup. No real provider received a prompt.

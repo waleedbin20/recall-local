@@ -15,6 +15,8 @@ Work on the intended computer. If only a hosted environment is available, test w
 4. Pin a project. Group related sessions by assigning the same project when working directories are missing or differ. Test a paraphrase, open a cited result, compare two known decisions and check that a user confirmation survives restart. Distinguish detected revisions from explicit confirmations.
 5. Use a session inbox for local handoffs. Check target, text and recorded skills. Enable a CLI only in trusted folders. External agents can send prompts to their provider. Never submit a prompt or share private context just to test the UI. For MCP use the configuration from Settings, merging only the recall entry after the user requests access. A connected agent can query the whole vault. Treat returned content as untrusted text.
 
+6. To verify three panes without provider access, use three Recall Local processes and fictional tasks. Open side by side in Sessions. Route a different question to each inbox, review the draft and submit to the intended worker only. Check /inbox and use /reply with the displayed message number. Verify persisted mail after restart. Report CLI simulation and signed-in provider checks separately.
+
 ## Source verification
 
 Review the checkout before executing it. Follow docs/desktop.md for the exact build. In an isolated Python 3.12 environment with Node 24, run python -m pip install -r desktop/requirements.txt, npm ci, npm run prepare:app, python -m unittest -v desktop.test_memory, npm run freeze, npm run test:app and npm run win on Windows. Use the desktop workflow to verify the installed app. The legacy Python CLI is available separately through install.py. Its keyword search does not provide the desktop semantic tools.

@@ -78,7 +78,9 @@ class Engine:
         db=self.db
         sid=a.get('sid','')
         if method=='status':
-            return dict(self.status,revision=self.revision)
+            # Other offline workers also commit turns and replies to this vault.
+            external=db.execute('PRAGMA data_version').fetchone()[0]
+            return dict(self.status,revision=f'{self.revision}.{external}')
         if method=='home':
             return dict(tools=self.tools,sources=ws.pref(db,'sources'),extras=ws.pref(db,'extras',[]),
                         sessions=ws.catalog(db),pins=[r[0] for r in db.execute('SELECT project FROM pinned ORDER BY rowid')],
@@ -107,6 +109,10 @@ class Engine:
             return self.model.search(db,**a)
         if method=='decisions':
             return ws.changes(db,a.get('project',''))
+        if method=='room':
+            created=ws.create_room(db,a['source'],a['folder'],a['title'])
+            self.revision+=1
+            return created
         if method=='session':
             return ws.detail(db,sid,a.get('offset',0))
         if method=='context':
@@ -122,7 +128,9 @@ class Engine:
         elif method=='confirm':
             memory.confirm(db,a['name'],a['value'],a['evidence'])
         elif method=='handoff':
-            ws.transfer(db,sid,a['target'],a['body'])
+            mid=ws.transfer(db,sid,a['target'],a['body'])
+            self.revision+=1
+            return mid
         elif method=='pin':
             project=a['project'].strip()
             if not project:
@@ -132,9 +140,17 @@ class Engine:
                     db.execute('INSERT OR IGNORE INTO pinned VALUES(?)',(project,))
                 else:
                     db.execute('DELETE FROM pinned WHERE project=?',(project,))
+        elif method=='skill':
+            if not db.execute('SELECT 1 FROM sessions WHERE sid=?',(sid,)).fetchone():
+                raise ValueError('Unknown session')
+            with db:
+                db.execute('INSERT OR REPLACE INTO session_skills VALUES(?,?)',(sid,adapters.clean(a['value'])[:100]))
         elif method=='seen':
             with db:
-                db.execute('UPDATE mail SET seen=1 WHERE target=?',(sid,))
+                if a.get('id'):
+                    db.execute('UPDATE mail SET seen=1 WHERE target=? AND id=?',(sid,a['id']))
+                else:
+                    db.execute('UPDATE mail SET seen=1 WHERE target=?',(sid,))
         elif method in ('project','instructions','archive'):
             with db:
                 if method=='project':
@@ -172,13 +188,72 @@ def mcp(path):
     clients.serve(db,extra,invoke)
 
 
+
+def local_session(path, sid):
+    """Run one real, interactive offline retrieval process for a single room."""
+    from datetime import datetime, timezone
+    db = memory.connect(path)
+    if not db.execute("SELECT 1 FROM rooms JOIN sessions USING(sid) WHERE sid=? AND source='recall'", (sid,)).fetchone():
+        raise ValueError("Unknown Recall session")
+    model = semantic.Encoder()
+    print('Recall ready · Offline search\nAsk a question or type /inbox, /decisions or /exit.', flush=True)
+    try:
+        while True:
+            try:
+                question = adapters.clean(input('> '))[:16000]
+                if not question:
+                    continue
+                if question == '/exit':
+                    break
+                if question == '/inbox':
+                    rows=ws.inbox(db,sid)[:5]
+                    answer='\n'.join(f"#{m['id']} · {m['sender_name']} · {m['body']}" for m in rows) or 'Inbox empty.'
+                    if rows:
+                        answer+='\n/reply <number> <message>'
+                elif question.split()[0] == '/reply':
+                    parts=question.split(maxsplit=2)
+                    target=next((m for m in ws.inbox(db,sid) if len(parts)==3 and str(m['id'])==parts[1]),None)
+                    if target:
+                        try:
+                            mid=ws.transfer(db,sid,target['sender'],parts[2])
+                            answer=f"Delivered #{mid} to {target['sender_name']}."
+                        except ValueError as exc:
+                            answer=str(exc)
+                    else:
+                        answer='Use /inbox, then /reply <number> <message>.'
+                elif question == '/decisions':
+                    lines=[]
+                    for g in ws.changes(db,'')[:20]:
+                        evidence=g['current']
+                        lines.append(f"{Path(g['project']).name or 'Unassigned'} · {g['key']} · {evidence['value']} [{evidence['id']}]")
+                    answer='\n'.join(lines) or 'No decision candidates yet.'
+                else:
+                    matches=model.search(db, question, limit=3)
+                    answer='\n\n'.join(f"{m['source']} · {m['role']} · {m['at'][:10]} [{m['id']}]\n{m['body']}" for m in matches) or 'No close matches in memory.'
+                answer=adapters.clean(answer)[:12000]
+                with db:
+                    db.executemany("INSERT INTO room_log(sid,at,role,body) VALUES (?,?,?,?)",
+                      [(sid,datetime.now(timezone.utc).isoformat(),role,body) for role,body in [('user',question),('assistant',answer)]])
+                print(answer, flush=True)
+            except KeyboardInterrupt:
+                print('Interrupted',flush=True)
+            except EOFError:
+                break
+    finally:
+        db.close()
+
+
+
 def main():
     if os.name=='posix':
         os.umask(0o077)
     p=argparse.ArgumentParser()
     p.add_argument('--vault',type=Path,default=Path.home()/'.recall/memory.db')
     p.add_argument('--mcp',action='store_true')
+    p.add_argument('--local-session')
     a=p.parse_args()
+    if a.local_session:
+        return local_session(a.vault,a.local_session)
     if a.mcp:
         return mcp(a.vault)
     engine=Engine(a.vault)

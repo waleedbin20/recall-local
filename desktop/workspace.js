@@ -1,0 +1,366 @@
+'use strict'
+// A PTY and its xterm instance belong to a session, independent of pane visibility.
+const workers = new Map(),
+  early = new Map(),
+  earlyExit = new Map(),
+  closed = new Set(),
+  sending = new Set()
+let launching = false
+function fit() {
+  for (const [sid, t] of terms) {
+    const slot = $('slot-' + sid)
+    if (!slot) {
+      t.host.hidden = true
+      continue
+    }
+    const box = slot.getBoundingClientRect()
+    Object.assign(t.host.style, {
+      left: box.x + 'px',
+      top: box.y + 'px',
+      width: box.width + 'px',
+      height: box.height + 'px',
+    })
+    t.host.hidden = false
+    if (box.width > 40 && box.height > 40) t.fit.fit()
+  }
+}
+window.addEventListener('resize', fit)
+api.onOutput((key, text) => {
+  if (closed.has(key)) return
+  const t = workers.get(key)
+  if (t) t.x.write(text)
+  else early.set(key, ((early.get(key) || '') + text).slice(-200000))
+})
+function exited(key, code) {
+  if (closed.has(key)) return
+  const t = workers.get(key)
+  if (!t) {
+    earlyExit.set(key, code)
+    return
+  }
+  t.exited = true
+  t.x.writeln('\r\n[Process exited · ' + code + ']')
+  refresh().catch(fail)
+}
+api.onExit(exited)
+function dispose(sid) {
+  const t = terms.get(sid)
+  if (!t) return
+  closed.add(t.key)
+  workers.delete(t.key)
+  terms.delete(sid)
+  if (!t.exited) api.term('close', t.key)
+  t.x.dispose()
+  t.host.remove()
+}
+async function launch(args) {
+  if (launching) return
+  if (args.sid && live(args.sid)) {
+    tabs.set(args.sid, 'Terminal')
+    return openSession(args.sid)
+  }
+  launching = true
+  try {
+    const r = await call('launch', args)
+    if (!r) return
+    const { sid, key } = r
+    dispose(sid)
+    const host = document.createElement('div')
+    host.className = 'term-host'
+    host.hidden = true
+    document.body.append(host)
+    const x = new Terminal({
+      cursorBlink: true,
+      fontFamily: 'Consolas, "Liberation Mono", monospace',
+      fontSize: 13,
+      lineHeight: 1.15,
+      scrollback: 5000,
+      theme: {
+        background: '#19191d',
+        foreground: '#e8e8f1',
+        cursor: '#bcb1ff',
+        selectionBackground: '#534d73',
+      },
+    })
+    const fitter = new FitAddon.FitAddon()
+    x.loadAddon(fitter)
+    const t = { ...r, x, fit: fitter, host, exited: false }
+    terms.set(sid, t)
+    workers.set(key, t)
+    x.open(host)
+    x.onData((text) => api.term('write', key, text))
+    x.onResize((dim) => api.term('resize', key, dim))
+    host.addEventListener('mousedown', () => selectPane(sid))
+    if (early.has(key)) {
+      x.write(early.get(key))
+      early.delete(key)
+    }
+    if (earlyExit.has(key)) {
+      const code = earlyExit.get(key)
+      earlyExit.delete(key)
+      exited(key, code)
+    }
+    tabs.set(sid, 'Terminal')
+    if (!panes.includes(sid) && panes.length === size && size < 3) size++
+    await openSession(sid)
+    if (!host.hidden) x.focus()
+  } finally {
+    launching = false
+  }
+}
+function selectPane(id) {
+  active = id
+  document
+    .querySelectorAll('[data-pane]')
+    .forEach((p) => p.classList.toggle('current', p.dataset.pane === id))
+}
+function transcript(s, d) {
+  const id = s.sid,
+    off = offsets.get(id) || 0
+  const body = d.messages
+    .map((m) => {
+      const user = m.role === 'user',
+        copy = icon('copyMsg:' + id + ':' + m.id, 'Copy', 'Copy message', 14)
+      return `<article id="msg-${m.id}" class="${user ? 'prompt' : 'agent'} ${focusId === m.id ? 'highlight' : ''}">
+ <div class="author flex">${user ? I('User', 15) : logo(idx(s))} ${user ? 'You' : name(s)}<time>${date(m.at)}</time><span class="grow"></span>${copy}</div>
+ <div class="prose">${esc(m.body)}</div>${m.size > m.body.length ? B('full:' + id + ':' + m.id, 'Show full message', 'ctrl mini') : ''}</article>`
+    })
+    .join('')
+  return (
+    (s.messages > off + 80 ? B('older:' + id, 'Earlier messages', 'ctrl') : '') +
+    (body ||
+      '<div class="empty">Open the terminal for live output. Supported provider logs appear as separate histories after sync.</div>') +
+    (off ? B('newer:' + id, 'Later messages', 'ctrl') : '')
+  )
+}
+function route(m, id) {
+  const sender = byId(m.sender)
+  return B(
+    'mail:' + id + ':' + m.id,
+    (sender ? logo(idx(sender), 16) : I('Mail')) +
+      '<span class="grow truncate">From ' +
+      esc(m.sender_name || 'Session') +
+      '</span>' +
+      (m.seen ? 'View' : 'Review') +
+      I('ChevronRight', 13),
+    'route',
+  )
+}
+function inboxView(id, d) {
+  const sent = d.sent
+    .map((m) => {
+      const t = byId(m.target)
+      return t
+        ? B(
+            'mail:' + t.sid + ':' + m.id,
+            I('CornerDownRight', 16, 'purple') +
+              '<span class="grow truncate">Sent to ' +
+              esc(t.title) +
+              '</span>' +
+              I(m.seen ? 'CheckCheck' : 'Check', 15),
+            'route',
+          )
+        : ''
+    })
+    .join('')
+  return (
+    d.mail.map((m) => route(m, id)).join('') + (sent ? '<small>Recently sent</small>' + sent : '') ||
+    '<p class="empty">No handoffs yet</p>'
+  )
+}
+function detailView(s, d) {
+  return (
+    '<div>' +
+    [
+      ['Project', s.project || 'Unassigned'],
+      ['Folder', d.folder || '—'],
+      ['Model', s.model || 'Not recorded'],
+      ['Skills', s.skills.join(', ') || 'Not recorded'],
+      ['Input', fmt(s.tokens_in)],
+      ['Output', fmt(s.tokens_out)],
+      ['Session ID', s.sid],
+      ['Source', d.origin || 'Recall workspace'],
+    ]
+      .map(([k, v]) => '<div class="info"><small>' + k + '</small><span>' + esc(v) + '</span></div>')
+      .join('') +
+    '</div>' +
+    B('assign:' + s.sid, I('Folder', 14) + 'Assign project', 'ctrl') +
+    `<div><label for="notes-${s.sid}">Session instructions</label><textarea class="field" rows="4" id="notes-${s.sid}">${esc(notes.get(s.sid) ?? d.instructions)}</textarea></div>${B('saveNotes:' + s.sid, 'Save instructions', 'ctrl')}`
+  )
+}
+function readPane(s, m) {
+  const from = byId(m.sender)
+  return `<section class="pane current" data-pane="${s.sid}"><div class="between panehead">${title(s)}${icon('back:' + s.sid, 'X', 'Back to session')}</div>
+ <div class="thread scroll reviewpane"><div class="between"><h3>Incoming handoff</h3><small>${date(m.at)}</small></div>
+ ${from ? title(from) : ''}<div class="inbody">${esc(m.body)}</div></div>
+ <div class="reviewfooter between">${B('reply:' + s.sid + ':' + m.sender, I('Reply', 15) + 'Reply', 'ctrl bare')}${primary('insert:' + s.sid + ':' + m.id, 'Insert in draft ' + I('ArrowDownToLine', 14))}</div></section>`
+}
+function pane(id) {
+  const s = byId(id),
+    d = details.get(id),
+    t = terms.get(id)
+  const m = d.mail.find((m) => m.id === reviews.get(id))
+  if (m) return readPane(s, m)
+  const selected = tabs.get(id) || 'Chat',
+    isTerm = selected === 'Terminal' && t
+  const running = live(id)
+  const tabsHTML = ['Chat', ...(t ? ['Terminal'] : []), 'Details', 'Inbox']
+    .map((v) =>
+      B(
+        'tab:' + id + ':' + v,
+        v + (v === 'Inbox' && s.unread ? ' <span class="warm">' + s.unread + '</span>' : ''),
+        selected === v ? 'selected' : '',
+      ),
+    )
+    .join('')
+  let body =
+    selected === 'Inbox' ? inboxView(id, d) : selected === 'Details' ? detailView(s, d) : transcript(s, d)
+  const skill = d.chosen || d.skills[0] || 'Skills'
+  const recipient = d.mail.find((m) => !m.seen)
+  const lastSent = d.sent[0],
+    target = lastSent && byId(lastSent.target)
+  const link = recipient
+    ? route(recipient, id)
+    : target
+      ? B(
+          'mail:' + target.sid + ':' + lastSent.id,
+          I('CornerDownRight', 15) +
+            '<span class="grow truncate">Sent to ' +
+            esc(target.title) +
+            '</span>' +
+            I(lastSent.seen ? 'CheckCheck' : 'Check', 15),
+          'route',
+        )
+      : ''
+  return `<section class="pane ${active === id ? 'current' : ''}" data-pane="${id}"><div class="between panehead">${title(s)}
+ <div class="flex tight">${running ? B('menu:' + id, dot(s) + '<span class="label">Running</span>' + I('ChevronDown', 12), 'status') : canRun(s) ? B('resume:' + id, I('Play', 13) + (s.native ? 'Resume' : 'Start'), 'ctrl mini') : ''}${icon('menu:' + id, 'Ellipsis', 'Session options', 17)}</div></div>
+ <div class="between tabbar"><div class="tabs flex">${tabsHTML}</div>${icon('removePane:' + id, 'X', 'Hide pane')}</div>
+ ${isTerm ? '<div class="slot" id="slot-' + id + '"></div>' : '<div class="thread scroll" id="thread-' + id + '">' + body + '</div>'}
+ <div class="composezone">${selected !== 'Inbox' ? link : ''}
+ <div class="between footstatus"><span class="activity flex truncate">${I(running ? 'SquareTerminal' : 'MessagesSquare', 14)}<span class="truncate">${running ? (s.source === 'recall' ? 'Local search' : esc(base(t.cwd))) : t ? 'Process stopped' : fmt(s.messages) + ' messages'}</span></span>${running ? B('interrupt:' + id, I('OctagonPause', 13) + 'Interrupt', '', 'Send Ctrl+C to this session') : B('context:' + id, 'Context', '')}</div>
+ <div class="compose"><textarea id="draft-${id}" rows="1" maxlength="16000" aria-label="Draft for ${esc(s.title)}" placeholder="${running ? 'Message ' + name(s) + '…' : 'Draft a message or handoff…'}">${esc(drafts.get(id) || '')}</textarea>
+ <div class="flex tight">${B('skill:' + id, I('Zap', 14) + '<span class="truncate skill-name">' + esc(skill) + '</span>' + I('ChevronDown', 12), 'row-action', 'Session skills')}<div class="grow"></div>${B('share:' + id, I('Forward', 15) + 'Hand off', 'transfer')}
+ ${B('send:' + id, I(running ? 'ArrowUp' : canRun(s) ? 'Play' : 'Copy', 16), 'send action ' + (active === id ? '' : 'inactive'), running ? 'Send to this process' : canRun(s) ? 'Open terminal with draft' : 'Copy draft')}</div></div></div></section>`
+}
+function board() {
+  let empty = `<section class="pane center"><div class="stack center gap16 emptybox">${I('PanelsTopLeft', 29, 'purple')}<h3>${panes.length ? 'Add a session' : 'Your workspace'}</h3>${primary('new', I('Plus', 15) + 'New session')}${B('pickPane', 'Open existing session', 'ctrl bare')}</div></section>`
+  return `<div class="board ${size === 1 ? 'one' : ''}" style="--n:${size}">${panes.map(pane).join('') + empty.repeat(Math.max(0, size - panes.length))}</div>`
+}
+function render() {
+  const old = document.activeElement,
+    field = old?.id,
+    selection = old?.selectionStart,
+    end = old?.selectionEnd
+  const scrolls = new Map(
+    [...document.querySelectorAll('.scroll[id]')].map((n) => [
+      n.id,
+      [n.scrollTop, n.scrollHeight - n.scrollTop - n.clientHeight < 8],
+    ]),
+  )
+  if (data.sources === null) {
+    $('app').innerHTML = welcome()
+    fit()
+    return
+  }
+  const body =
+    page === 'workspace'
+      ? board()
+      : '<div class="grow scroll" id="page-' +
+        page +
+        '"><div class="paper">' +
+        { sessions: library, memory: memoryView, usage: analytics, settings }[page]() +
+        '</div></div>'
+  $('app').innerHTML = side() + '<main>' + header() + body + '</main>'
+  for (const n of document.querySelectorAll('.scroll[id]')) {
+    const saved = scrolls.get(n.id)
+    if (n.id.startsWith('thread-') && (!saved || saved[1])) n.scrollTop = n.scrollHeight
+    else if (saved) n.scrollTop = saved[0]
+  }
+  if (focusId) $('msg-' + focusId)?.scrollIntoView({ block: 'center' })
+  for (const el of document.querySelectorAll('.compose textarea')) grow(el)
+  if (field && $(field) && !dlg.open && selection != null) {
+    $(field).focus({ preventScroll: true })
+    $(field).setSelectionRange(selection, end)
+  }
+  fit()
+}
+function grow(el) {
+  el.style.height = '35px'
+  el.style.height = Math.min(110, Math.max(35, el.scrollHeight)) + 'px'
+  el.style.overflowY = el.scrollHeight > 110 ? 'auto' : 'hidden'
+}
+async function refresh() {
+  const version = ++epoch
+  const state = await call('home')
+  if (version !== epoch) return
+  const valid = panes.filter((id) => state.sessions.some((s) => s.sid === id)).slice(0, size)
+  const info = new Map()
+  let hits = [],
+    choices = []
+  await Promise.all(
+    valid.map(async (sid) => info.set(sid, await call('session', { sid, offset: offsets.get(sid) || 0 }))),
+  )
+  if (page === 'memory') {
+    if (query.trim()) hits = await call('search', { query, project: scope, source: tool, role, limit: 30 })
+    const all = await call('decisions', { project: scope })
+    choices = all.filter((g) =>
+      g.items.some((x) => (!tool || x.source === tool) && (!query.trim() || hits.some((h) => h.id === x.id))),
+    )
+  }
+  if (version !== epoch) return
+  if (!valid.includes(active)) active = valid[0] || ''
+  data = state
+  panes = valid
+  projects = [...new Set([...data.pins, ...data.sessions.map((s) => s.project).filter(Boolean)])]
+  for (const [sid, d] of info) details.set(sid, d)
+  results = hits
+  decisions = choices
+  render()
+}
+function navigate(view) {
+  focusId = ''
+  query = ''
+  clearTimeout(searchTimer)
+  role = ''
+  archive = false
+  scope = ''
+  tool = ''
+  page = view
+  limit = 80
+  return refresh()
+}
+async function openSession(sid, tab, add = false) {
+  clearTimeout(searchTimer)
+  page = 'workspace'
+  active = sid
+  focusId = ''
+  if (!panes.includes(sid)) {
+    if (add && size === panes.length && size < 3) size++
+    if (panes.length >= size) {
+      const replace = panes.findLastIndex((key) => !live(key))
+      panes.splice(replace < 0 ? panes.length - 1 : replace, 1)
+    }
+    panes.push(sid)
+  }
+  if (tab) tabs.set(sid, tab)
+  reviews.delete(sid)
+  return refresh()
+}
+async function resize(n) {
+  size = n
+  const all = [
+    ...new Set([
+      ...panes,
+      ...terms.keys(),
+      ...data.sessions
+        .filter((s) => !s.archived && (!scope || s.project === scope) && (!tool || s.source === tool))
+        .map((s) => s.sid),
+    ]),
+  ]
+  panes = all.slice(0, n)
+  if (active && !panes.includes(active) && all.includes(active)) panes[n - 1] = active
+  active = panes.includes(active) ? active : panes[0] || ''
+  page = 'workspace'
+  focusId = ''
+  return refresh()
+}

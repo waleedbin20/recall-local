@@ -62,6 +62,30 @@ class LocalMemory(unittest.TestCase):
         self.assertFalse(self.search('SQLite',until='2000-01-01'))
         self.assertTrue(all(x['source']=='claude' for x in self.search('SQLite',source='claude')))
 
+    def test_live_rooms(self):
+        ids=[self.call('room',dict(source='recall',folder='',title=n)) for n in ['One','Two','Three']]
+        a,b,c=ids
+        self.assertEqual(len(set(ids)),3)
+        self.call('skill',dict(sid=b,value='review'))
+        self.assertEqual(self.call('context',dict(sid=b))['chosen'],'review')
+        self.assertFalse(self.call('context',dict(sid=c))['chosen'])
+        for target in [a,'missing']:
+            with self.assertRaises(ValueError):
+                self.call('handoff',dict(sid=a,target=target,body='Should never be sent'))
+        mid=self.call('handoff',dict(sid=a,target=b,body='Use the confirmed schema'))
+        self.assertEqual(self.call('session',dict(sid=c))['mail'],[])
+        self.call('seen',dict(sid=c,id=mid))
+        self.assertEqual(self.call('session',dict(sid=b))['mail'][0]['seen'],0)
+        self.call('seen',dict(sid=b,id=mid))
+        self.assertEqual(self.call('session',dict(sid=a))['sent'][0]['seen'],1)
+        with self.engine.db as db:
+            db.execute("INSERT INTO room_log(sid,role,body) VALUES(?,'user','private')",(b,))
+        self.call('forget',dict(sid=b))
+        for table in ['rooms','room_log','session_skills','details']:
+            self.assertFalse(db.execute('SELECT 1 FROM '+table+' WHERE sid=?',(b,)).fetchone())
+        self.assertEqual(self.call('session',dict(sid=a))['sent'],[])
+        self.assertEqual(self.call('home',{})['vectors'],16)
+
     def test_revisions(self):
         g={x['key']:x for x in self.call('decisions',{'project':self.atlas})}
         self.assertEqual(g['Database']['current']['value'],'PostgreSQL')

@@ -1,6 +1,7 @@
 """Local project metadata, usage and explicitly routed session handoffs."""
 from datetime import datetime,timezone
 import json
+import uuid
 import os
 from pathlib import Path
 import re
@@ -15,6 +16,16 @@ CREATE TABLE IF NOT EXISTS preferences(name TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS details(sid TEXT PRIMARY KEY, native TEXT, folder TEXT,
  project TEXT, label TEXT, skills TEXT, tokens_in INTEGER, tokens_out INTEGER,
  model TEXT, custom INTEGER DEFAULT 0, instructions TEXT DEFAULT '', archived INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS rooms(
+ sid TEXT PRIMARY KEY REFERENCES sessions(sid) ON DELETE CASCADE,
+ created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS room_log(
+ sid TEXT REFERENCES rooms(sid) ON DELETE CASCADE, id INTEGER PRIMARY KEY, at TEXT, role TEXT, body TEXT);
+CREATE INDEX IF NOT EXISTS room_log_order ON room_log(sid,id);
+CREATE TABLE IF NOT EXISTS session_skills(sid TEXT PRIMARY KEY,skill TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS erase_skill AFTER INSERT ON skipped BEGIN
+ DELETE FROM session_skills WHERE sid=new.sid;
+END;
 CREATE TABLE IF NOT EXISTS pinned(project TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS mail(id INTEGER PRIMARY KEY, sender TEXT, target TEXT,
  at TEXT, body TEXT, seen INTEGER DEFAULT 0);
@@ -140,13 +151,20 @@ def record(db,source,path,sid,native,title,rows):
 
 
 def catalog(db):
-    rows=db.execute('''SELECT s.sid,s.source,coalesce(d.label,s.title) AS title,coalesce(d.project,'') AS project,
-     d.tokens_in,d.tokens_out,d.model,d.archived,d.skills,
+    rows=db.execute('''SELECT s.sid,s.source,s.origin,coalesce(d.label,s.title) AS title,coalesce(d.project,'') AS project,
+     d.tokens_in,d.tokens_out,d.model,d.archived,d.skills,d.native,d.folder,d.instructions,
      (SELECT count(*) FROM mail WHERE target=s.sid AND seen=0) AS unread,
      COUNT(t.id) AS messages, MAX(t.at) AS at, MIN(nullif(t.at,'')) AS started,
      SUM(t.role='user') AS prompts
      FROM sessions s JOIN turns t ON t.sid=s.sid LEFT JOIN details d ON d.sid=s.sid
      GROUP BY s.sid ORDER BY at DESC,s.sid''')
+    rooms=db.execute('''SELECT s.sid,s.source,s.origin,d.label AS title,d.project,d.tokens_in,d.tokens_out,d.model,
+     d.archived,d.skills,d.native,d.folder,d.instructions,
+     (SELECT count(*) FROM mail WHERE target=s.sid AND seen=0) AS unread,
+     COUNT(t.id) AS messages,coalesce(MAX(t.at),r.created) AS at,r.created AS started,
+     coalesce(SUM(t.role='user'),0) AS prompts FROM rooms r JOIN sessions s USING(sid)
+     JOIN details d USING(sid) LEFT JOIN room_log t USING(sid) GROUP BY s.sid''')
+    rows=sorted([*rows,*rooms],key=lambda x:x['at'] or '',reverse=True)
     return [dict(r,skills=json.loads(r['skills'] or '[]')) for r in rows]
 
 
@@ -160,7 +178,11 @@ def detail(db,sid,offset=0):
     if not row:
         raise ValueError('Session no longer exists')
     msgs=[dict(t) for t in db.execute('SELECT id,seq,role,at,substr(body,1,12000) AS body,length(body) AS size FROM turns WHERE sid=? ORDER BY seq DESC LIMIT 80 OFFSET ?',(sid,offset))]
-    return dict(row,skills=json.loads(row['skills'] or '[]'),messages=msgs[::-1],mail=inbox(db,sid))
+    if row['native']=='':
+        msgs=[dict(t) for t in db.execute('SELECT id,role,at,body,length(body) AS size FROM room_log WHERE sid=? ORDER BY id DESC LIMIT 80 OFFSET ?',(sid,offset))]
+    chosen=db.execute('SELECT skill FROM session_skills WHERE sid=?',(sid,)).fetchone()
+    sent=db.execute('SELECT id,target,at,seen FROM mail WHERE sender=? ORDER BY id DESC LIMIT 5',(sid,))
+    return dict(row,chosen=chosen[0] if chosen else '',sent=[dict(x) for x in sent],skills=json.loads(row['skills'] or '[]'),messages=msgs[::-1],mail=inbox(db,sid))
 
 
 def transfer(db,sender,target,body):
@@ -169,8 +191,24 @@ def transfer(db,sender,target,body):
     if not body.strip() or len(body)>16000:
         raise ValueError('Handoffs must contain 1 to 16,000 characters')
     with db:
-        db.execute('INSERT INTO mail(sender,target,at,body) VALUES(?,?,?,?)',
+        cursor=db.execute('INSERT INTO mail(sender,target,at,body) VALUES(?,?,?,?)',
                    (sender,target,datetime.now(timezone.utc).isoformat(),adapters.clean(body)))
+
+
+    return cursor.lastrowid
+
+
+def create_room(db,source,folder,label):
+    if source not in ('recall','claude','codex','antigravity'):
+        raise ValueError('Unsupported session')
+    sid=uuid.uuid4().hex
+    label=adapters.clean(label).strip()[:100] or Path(folder).name or 'Recall'
+    with db:
+        db.execute('INSERT INTO sessions VALUES(?,?,?,?)',(sid,source,label,''))
+        db.execute('INSERT INTO rooms VALUES(?,?)',(sid,datetime.now(timezone.utc).isoformat()))
+        db.execute('INSERT INTO details(sid,native,folder,project,label,skills,model) VALUES(?,?,?,?,?,?,?)',
+           (sid,'',folder,os.path.normcase(folder),label,'[]','MiniLM' if source=='recall' else ''))
+    return sid
 
 
 def changes(db,project):
@@ -214,5 +252,5 @@ def context(db,sid):
             latest=group['confirmed'][0]
             decisions.append({'topic':group['key'],'value':latest['value'],'evidence':latest['evidence'],
                               'review':latest['value'].casefold()!=group['current']['value'].casefold()})
-    return dict(project=project,sid=sid,instructions=session['instructions'],skills=session['skills'],
+    return dict(project=project,sid=sid,instructions=session['instructions'],skills=session['skills'],chosen=session['chosen'],
                 decisions=decisions,mail=session['mail'][:4])

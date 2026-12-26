@@ -2,16 +2,19 @@
 
 Search your local AI sessions, track project decisions and move work between Claude Code, Codex and Antigravity. Import a ChatGPT export to include those conversations.
 
-**[Windows x64 preview](https://github.com/waleedbin20/recall-local/releases/tag/v0.2.0-preview)** · [Watch the 32-second walkthrough](docs/desktop.mp4) · [Desktop guide and diagrams](docs/desktop.md) · [Setup skill](.agents/skills/recall-setup/SKILL.md)
+**[Windows x64 preview](https://github.com/waleedbin20/recall-local/releases/tag/v0.3.0-preview)** · [Earlier v0.2 walkthrough](docs/desktop.mp4) · [Desktop guide and diagrams](docs/desktop.md) · [Setup skill](.agents/skills/recall-setup/SKILL.md)
 
-![Recall showing fictional sessions from three tools](docs/desktop-sessions.png)
+![Recall showing fictional sessions from three tools](docs/desktop-workspace.png)
 
 ## Get started on Windows
 
-1. Sign in to this private repository and download **Recall-Setup-0.2.0-x64.exe**. The preview installer is unsigned. Compare the output of `Get-FileHash .\Recall-Setup-0.2.0-x64.exe` with **SHA256SUMS.txt** on the release page.
+1. Sign in to this private repository and download **Recall-Setup-0.3.0-x64.exe**. The preview installer is unsigned. Compare the output of `Get-FileHash .\Recall-Setup-0.3.0-x64.exe` with **SHA256SUMS.txt** on the release page.
 2. Open the installer, launch Recall, review the detected histories and choose **Set up Recall**. Indexing runs locally and includes the model. Select a ChatGPT export separately. If you already use the CLI, back up its vault first.
-3. Pin your project. Press **Ctrl K** to find a past request even if you remember different words. Use **Decisions** to compare statements across sessions and confirm the one that applies.
-4. Choose **Hand off** to share reviewed context with another local session. Use **Resume** or **Ctrl N** for installed agent CLIs. **Usage** breaks down sessions, prompts and reported token counts by tool.
+3. Pin your project. Press **Ctrl K** to find a past request even if you remember different words. Open **Memory** to compare statements across sessions and confirm the one that applies.
+4. Press **Ctrl N** three times, once for each session. Choose installed CLIs or **Recall Local** for offline search. Use **Alt 1**, **Alt 2** and **Alt 3** to change layouts. **Sessions → Open side by side** brings the first three matching processes into view.
+5. Choose **Hand off**, pick a session, check the text and select **Send to inbox**. In the receiving pane, choose **Review → Insert in draft**. Check the terminal is ready and press **Ctrl Enter** to submit. The inbox never executes its contents by itself.
+
+**Upgrading from v0.2** — Back up your vault from Settings and close Recall before running the installer. It uses the same local database path. The new tables are created on first launch. **Usage** breaks down sessions, prompts and reported token counts by tool.
 
 Search and the local inbox work offline. The vault is plaintext. External CLIs and connected agents may send prompts or retrieved data to their providers. Recall can launch supported CLIs and read supported histories. It cannot take over existing IDE windows. See [integration limits, privacy and backups](docs/desktop.md) before combining work and personal histories.
 
