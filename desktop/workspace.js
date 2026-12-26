@@ -75,12 +75,7 @@ async function launch(args) {
       fontSize: 13,
       lineHeight: 1.15,
       scrollback: 5000,
-      theme: {
-        background: '#19191d',
-        foreground: '#e8e8f1',
-        cursor: '#bcb1ff',
-        selectionBackground: '#534d73',
-      },
+      theme: termTheme(theme),
     })
     const fitter = new FitAddon.FitAddon()
     x.loadAddon(fitter)
@@ -114,6 +109,64 @@ function selectPane(id) {
     .querySelectorAll('[data-pane]')
     .forEach((p) => p.classList.toggle('current', p.dataset.pane === id))
 }
+function inlineMd(escaped) {
+  return escaped
+    .replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+}
+function formatMessage(raw) {
+  const text = stripXml(raw)
+  const parts = text.split(/(```[\w-]*\n[\s\S]*?```)/g)
+  return parts
+    .map((part) => {
+      if (part.startsWith('```') && part.endsWith('```')) {
+        const inner = part.slice(3, -3)
+        const nl = inner.indexOf('\n')
+        const lang = (nl > -1 ? inner.slice(0, nl) : '').trim()
+        const code = nl > -1 ? inner.slice(nl + 1) : inner
+        return `<div class="code"><div class="code-head between"><span>${esc(lang || 'code')}</span></div><pre>${esc(code.replace(/\n$/, ''))}</pre></div>`
+      }
+      const lines = part.split('\n')
+      let out = '',
+        inList = false
+      const closeList = () => {
+        if (inList) {
+          out += '</ul>'
+          inList = false
+        }
+      }
+      for (const line of lines) {
+        const trimmed = line.trim()
+        if (!trimmed) {
+          closeList()
+          out += '<div class="md-gap"></div>'
+        } else if (/^#{1,4}\s+/.test(trimmed)) {
+          closeList()
+          const level = trimmed.match(/^#+/)[0].length
+          out += `<div class="md-h md-h${level}">${inlineMd(esc(trimmed.replace(/^#{1,4}\s+/, '')))}</div>`
+        } else if (/^[-*•]\s+/.test(trimmed)) {
+          if (!inList) {
+            out += '<ul class="md-ul">'
+            inList = true
+          }
+          out += `<li>${inlineMd(esc(trimmed.replace(/^[-*•]\s+/, '')))}</li>`
+        } else if (/^>\s?/.test(trimmed)) {
+          closeList()
+          out += `<blockquote class="md-quote">${inlineMd(esc(trimmed.replace(/^>\s?/, '')))}</blockquote>`
+        } else if (/^---+$/.test(trimmed)) {
+          closeList()
+          out += '<hr class="md-hr">'
+        } else {
+          closeList()
+          out += `<p>${inlineMd(esc(line))}</p>`
+        }
+      }
+      closeList()
+      return out
+    })
+    .join('')
+}
 function transcript(s, d) {
   const id = s.sid,
     off = offsets.get(id) || 0
@@ -121,9 +174,10 @@ function transcript(s, d) {
     .map((m) => {
       const user = m.role === 'user',
         copy = icon('copyMsg:' + id + ':' + m.id, 'Copy', 'Copy message', 14)
+      const rendered = user ? esc(stripXml(m.body)) : formatMessage(m.body)
       return `<article id="msg-${m.id}" class="${user ? 'prompt' : 'agent'} ${focusId === m.id ? 'highlight' : ''}">
  <div class="author flex">${user ? I('User', 15) : logo(idx(s))} ${user ? 'You' : name(s)}<time>${date(m.at)}</time><span class="grow"></span>${copy}</div>
- <div class="prose">${esc(m.body)}</div>${m.size > m.body.length ? B('full:' + id + ':' + m.id, 'Show full message', 'ctrl mini') : ''}</article>`
+ <div class="prose">${rendered}</div>${m.size > m.body.length ? B('full:' + id + ':' + m.id, 'Show full message', 'ctrl mini') : ''}</article>`
     })
     .join('')
   return (
@@ -192,8 +246,8 @@ function readPane(s, m) {
   const from = byId(m.sender)
   return `<section class="pane current" data-pane="${s.sid}"><div class="between panehead">${title(s)}${icon('back:' + s.sid, 'X', 'Back to session')}</div>
  <div class="thread scroll reviewpane"><div class="between"><h3>Incoming handoff</h3><small>${date(m.at)}</small></div>
- ${from ? title(from) : ''}<div class="inbody">${esc(m.body)}</div></div>
- <div class="reviewfooter between">${B('reply:' + s.sid + ':' + m.sender, I('Reply', 15) + 'Reply', 'ctrl bare')}${primary('insert:' + s.sid + ':' + m.id, 'Insert in draft ' + I('ArrowDownToLine', 14))}</div></section>`
+ ${from ? title(from) : ''}<div class="inbody">${formatMessage(m.body)}</div></div>
+ <div class="reviewfooter between"><div class="flex tight">${B('reply:' + s.sid + ':' + m.sender, I('Reply', 15) + 'Reply', 'ctrl bare')}${B('copyMail:' + s.sid + ':' + m.id, I('Copy', 14) + 'Copy', 'ctrl bare')}</div><div class="flex tight">${live(s.sid) ? B('sendMail:' + s.sid + ':' + m.id, I('Send', 14) + 'Send now', 'ctrl') : ''}${primary('insert:' + s.sid + ':' + m.id, 'Insert in draft ' + I('ArrowDownToLine', 14))}</div></div></section>`
 }
 function pane(id) {
   const s = byId(id),

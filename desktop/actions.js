@@ -21,7 +21,7 @@ const copy = async (text) => {
   toast('Copied')
 }
 function addText(sid, text) {
-  const draft = [drafts.get(sid), text].filter(Boolean).join('\n')
+  const draft = [drafts.get(sid), text].filter(Boolean).join('\n\n')
   if (draft.length > 16000) throw Error('Shorten the draft first.')
   drafts.set(sid, draft)
   reviews.delete(sid)
@@ -63,8 +63,11 @@ const rank = (s) =>
   (live(s.sid) ? 4 : 0) +
   (panes.includes(s.sid) ? 2 : 0) +
   (s.project && s.project === byId(active)?.project ? 1 : 0)
-function handoff(id, to) {
-  const s = byId(id),
+async function handoff(id, to) {
+  const s = byId(id)
+  if (!s) return toast('Session not found')
+  if (!details.get(id)) details.set(id, await call('session', { sid: id }))
+  const d = details.get(id),
     others = data.sessions
       .filter((t) => t.sid !== id && (!t.archived || t.sid === to))
       .sort((a, b) => rank(b) - rank(a))
@@ -76,14 +79,14 @@ function handoff(id, to) {
     )
   const targets = others.map((t) => [
     t.sid,
-    (live(t.sid) ? '● ' : '') + name(t) + ' · ' + t.title + ' · ' + t.sid.slice(-6),
+    (live(t.sid) ? '● ' : '') + name(t) + ' · ' + cleanTitle(t.title) + ' · ' + t.sid.slice(-6),
   ])
   const optionsHTML = [
     ['context', 'Context', 'Layers'],
     ['last', 'Latest message', 'MessageSquare'],
     ['output', 'Terminal output', 'SquareTerminal'],
   ]
-    .filter(([a]) => a === 'context' || (a === 'last' ? details.get(id).messages.length : terms.has(id)))
+    .filter(([a]) => a === 'context' || (a === 'last' ? d.messages.length : terms.has(id)))
     .map(([a, t, n]) => B('attach:' + id + ':' + a, I(n, 13) + t, 'ctrl mini'))
     .join('')
   modal(
@@ -179,6 +182,12 @@ async function act(a) {
   switch (type) {
     case 'close':
       return dlg.close()
+    case 'theme':
+      applyTheme(theme === 'dark' ? 'light' : 'dark')
+      return render()
+    case 'setTheme':
+      applyTheme(id)
+      return render()
     case 'sidebar':
       sidebar = !sidebar
       return render()
@@ -419,7 +428,26 @@ async function act(a) {
       focusId = ''
       return refresh()
     case 'copyMsg':
-      return copy(d.messages.find((m) => String(m.id) === k).body)
+      return copy(stripXml(d.messages.find((m) => String(m.id) === k).body))
+    case 'copyMail':
+      return copy(d.mail.find((m) => m.id === Number(k)).body)
+    case 'sendMail': {
+      const mail = d.mail.find((m) => m.id === Number(k))
+      if (!mail || !live(id)) throw Error('This process has stopped.')
+      if (sending.has(id)) return
+      sending.add(id)
+      try {
+        await call('prompt', { key: t.key, text: mail.body })
+        reviews.delete(id)
+        tabs.set(id, 'Terminal')
+        active = id
+        render()
+        toast('Sent to ' + name(s))
+      } finally {
+        sending.delete(id)
+      }
+      return
+    }
     case 'full': {
       let body = ''
       for (let offset = 0; ; offset += 4000) {
@@ -496,8 +524,15 @@ async function act(a) {
       return handoff(id, k)
     case 'attach': {
       const field = $('handoff'),
+        lastMsg = d?.messages?.at(-1),
         value =
-          k === 'context' ? await contextText(id) : k === 'last' ? d.messages.at(-1).body : terminalText(id)
+          k === 'context'
+            ? await contextText(id)
+            : k === 'last'
+              ? lastMsg
+                ? stripXml(lastMsg.body)
+                : ''
+              : terminalText(id)
       if (!value) throw Error('Nothing available to attach.')
       if (field.value.length + value.length + 2 > 16000) throw Error('Shorten the message first.')
       field.value = [field.value, value].filter(Boolean).join('\n\n')
@@ -512,9 +547,9 @@ async function act(a) {
       try {
         await call('handoff', { sid: id, target, body })
         dlg.close()
-        if (!panes.includes(target)) await openSession(target, 'Inbox', true)
+        if (!panes.includes(target)) await openSession(target, live(target) ? 'Terminal' : 'Inbox', true)
         else await refresh()
-        toast('Delivered to ' + byId(target).title.slice(0, 38))
+        toast('Delivered to ' + cleanTitle(byId(target).title).slice(0, 38))
       } finally {
         sending.delete('mail' + id)
       }

@@ -73,24 +73,65 @@ def detect():
     return result
 
 
+def _infer_project_from_paths(paths):
+    """Best-effort project folder inference from tool-call file paths (for Antigravity)."""
+    home = str(Path.home())
+    home_norm = os.path.normcase(os.path.normpath(home))
+    counts = {}
+    for raw in paths:
+        if not isinstance(raw, str) or not raw:
+            continue
+        norm = os.path.normpath(raw)
+        if not os.path.isabs(norm):
+            continue
+        norm_c = os.path.normcase(norm)
+        # Skip internal agent/gemini/app-data folders
+        if any(seg in norm_c for seg in (os.sep + '.gemini' + os.sep, os.sep + '.claude' + os.sep, os.sep + 'appdata' + os.sep)):
+            continue
+        # If directly under home dir, take first child directory as the project root
+        if norm_c.startswith(home_norm + os.sep):
+            rel = norm[len(home) + 1:].split(os.sep)
+            if len(rel) >= 2 and not rel[0].startswith('.'):
+                cand = os.path.join(home, rel[0])
+                counts[cand] = counts.get(cand, 0) + 1
+        elif os.path.isdir(norm):
+            counts[norm] = counts.get(norm, 0) + 1
+        else:
+            parent = os.path.dirname(norm)
+            if parent and parent != norm and os.path.isdir(parent):
+                counts[parent] = counts.get(parent, 0) + 1
+    if not counts:
+        return ''
+    best = max(counts.items(), key=lambda kv: kv[1])[0]
+    return best if os.path.isdir(best) else ''
+
+
 def metadata(path,source):
-    folder=model=''
+    folder=model=custom_title=''
     usage=None
     skills=set()
     counted=set()
+    hint_paths=[]
     if source=='chatgpt':
-        return folder,model,usage,skills
+        return folder,model,usage,skills,custom_title
     with path.open('rb') as f:
         for line in f:
             if not line.strip():
                 continue
-            e=json.loads(line)
+            try:
+                e=json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(e,dict):
+                continue
             payload=e.get('payload') or {}
             if not isinstance(payload,dict):
                 payload={}
             m=e.get('message') or {}
             if not isinstance(m,dict):
                 m={}
+            if source=='claude' and (e.get('customTitle') or (e.get('type')=='custom-title' and e.get('title'))):
+                custom_title=str(e.get('customTitle') or e.get('title')).strip()
             work=e.get('workspacePaths') or []
             folder=e.get('cwd') or payload.get('cwd') or (work[0] if isinstance(work,list) and work else '') or folder
             model=m.get('model') or e.get('model') or payload.get('model') or model
@@ -124,23 +165,29 @@ def metadata(path,source):
                     item=args.get('skill') or args.get('name') or args.get('package')
                     if isinstance(item,str):
                         skills.add(adapters.clean(item[:90]))
-                for k in ['path','file_path','AbsolutePath']:
-                    match=re.search(r'([^/\\]+)[/\\]SKILL\.md$',str(args.get(k,'')),re.I)
-                    if match:
-                        skills.add(adapters.clean(match[1][:90]))
-    return folder,model,usage,skills
+                for k in ['path','file_path','AbsolutePath','Path','TargetFile','DirectoryPath','SearchPath','cwd','Cwd']:
+                    val=args.get(k,'')
+                    if isinstance(val,str) and val:
+                        match=re.search(r'([^/\\]+)[/\\]SKILL\.md$',val,re.I)
+                        if match:
+                            skills.add(adapters.clean(match[1][:90]))
+                        elif source=='antigravity' and not folder and len(hint_paths)<30:
+                            hint_paths.append(val)
+    if not folder and source=='antigravity' and hint_paths:
+        folder=_infer_project_from_paths(hint_paths)
+    return folder,model,usage,skills,custom_title
 
 
 def record(db,source,path,sid,native,title,rows):
-    folder,model,usage,skills=metadata(path,source)
+    folder,model,usage,skills,custom_title=metadata(path,source)
     if not isinstance(folder,str):
         folder=''
     project=os.path.normcase(os.path.normpath(folder)) if folder else ''
-    first=next((r[3] for r in rows if r[1]=='user'),'')
+    first=next((adapters.strip_wrappers(r[3]) for r in rows if r[1]=='user'),'')
     for _,role,_,body in rows:
         if role=='user':
             skills.update(re.findall(r'(?m)^\$([a-z][\w-]{1,60})\b',body))
-    label=title if source=='chatgpt' else (first or title)
+    label=custom_title if (source=='claude' and custom_title) else (title if source=='chatgpt' else (first or title))
     label=' '.join(label.split())[:115]
     db.execute('''INSERT INTO details(sid,native,folder,project,label,skills,tokens_in,tokens_out,model)
      VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(sid) DO UPDATE SET
@@ -174,11 +221,11 @@ def inbox(db,sid):
 
 
 def detail(db,sid,offset=0):
-    row=db.execute('SELECT s.source,s.origin,d.* FROM sessions s LEFT JOIN details d USING(sid) WHERE s.sid=?',(sid,)).fetchone()
+    row=db.execute('SELECT s.source,s.origin,d.*,EXISTS(SELECT 1 FROM rooms WHERE sid=s.sid) AS is_room FROM sessions s LEFT JOIN details d USING(sid) WHERE s.sid=?',(sid,)).fetchone()
     if not row:
         raise ValueError('Session no longer exists')
     msgs=[dict(t) for t in db.execute('SELECT id,seq,role,at,substr(body,1,12000) AS body,length(body) AS size FROM turns WHERE sid=? ORDER BY seq DESC LIMIT 80 OFFSET ?',(sid,offset))]
-    if row['native']=='':
+    if row['is_room']:
         msgs=[dict(t) for t in db.execute('SELECT id,role,at,body,length(body) AS size FROM room_log WHERE sid=? ORDER BY id DESC LIMIT 80 OFFSET ?',(sid,offset))]
     chosen=db.execute('SELECT skill FROM session_skills WHERE sid=?',(sid,)).fetchone()
     sent=db.execute('SELECT id,target,at,seen FROM mail WHERE sender=? ORDER BY id DESC LIMIT 5',(sid,))

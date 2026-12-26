@@ -24,6 +24,17 @@ def stamp(value):
         return ''
 
 
+def strip_wrappers(s):
+    """Strip IDE XML wrapper blocks (e.g. Antigravity USER_REQUEST/METADATA) cleanly."""
+    if not s or '<' not in s:
+        return s
+    m = re.search(r'<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>', s, re.S)
+    if m:
+        return m.group(1).strip()
+    s = re.sub(r'(?s)<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?</(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>', '', s)
+    return s.strip()
+
+
 def clean(s):
     # Best effort only. Source files and arbitrary secrets can still be sensitive.
     s = re.sub(r'(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----', '[private key omitted]', s)
@@ -114,6 +125,7 @@ def read(path, source):
             t = None
             if source == 'claude':
                 cid = e.get('sessionId') or cid
+                title = e.get('customTitle') or (title if e.get('type') != 'custom-title' else (e.get('title') or title))
                 title = e.get('cwd') or title
                 if kind in ('user', 'assistant') and not (e.get('isMeta') or e.get('isCompactSummary')):
                     m = e.get('message') or {}
@@ -121,7 +133,10 @@ def read(path, source):
             elif source == 'antigravity':
                 role = {'USER_INPUT':'user', 'PLANNER_RESPONSE':'assistant'}.get(kind)
                 if role != 'user' or e.get('source') in (None, 'USER_EXPLICIT'):
-                    t = turn(role, e.get('content'), when, e.get('step_index', i))
+                    raw = e.get('content')
+                    if role == 'user' and isinstance(raw, str):
+                        raw = strip_wrappers(raw)
+                    t = turn(role, raw, when, e.get('step_index', i))
             elif source == 'codex':
                 p = e.get('payload') or {}
                 if kind == 'session_meta':

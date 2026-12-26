@@ -33,7 +33,47 @@ function logo(i, s = 18) {
         : `<svg width="${s}" height="${s}" viewBox="0 0 24 24">${shapes[i]}</svg>`
 }
 const provider = (i) =>
-  `<span class="provider" style="background:${['#342723', '#202c40', '#292933', '#28282e', '#302941', '#2b2b34'][i]}">${logo(i, 22)}</span>`
+  `<span class="provider p-${i}">${logo(i, 22)}</span>`
+function stripXml(s) {
+  if (!s || !String(s).includes('<')) return String(s || '')
+  const m = String(s).match(/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/)
+  if (m) return m[1].trim()
+  return String(s)
+    .replace(/<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/g, '')
+    .trim()
+}
+function cleanTitle(s) {
+  return stripXml(s).replace(/\s+/g, ' ').trim() || s
+}
+let theme = localStorage.getItem('recall.theme') || 'light'
+function termTheme(t = theme) {
+  return t === 'dark'
+    ? {
+        background: '#19191d',
+        foreground: '#e8e8f1',
+        cursor: '#bcb1ff',
+        selectionBackground: '#534d73',
+      }
+    : {
+        background: '#fafafa',
+        foreground: '#1e1e26',
+        cursor: '#5e4ae3',
+        selectionBackground: '#d8d2ff',
+      }
+}
+function applyTheme(next) {
+  theme = next === 'dark' ? 'dark' : 'light'
+  document.documentElement.dataset.theme = theme
+  try {
+    localStorage.setItem('recall.theme', theme)
+  } catch {}
+  if (typeof terms !== 'undefined') {
+    for (const t of terms.values()) {
+      t.x.options.theme = termTheme(theme)
+    }
+  }
+  if (window.recall?.call) window.recall.call('setTheme', { theme }).catch(() => {})
+}
 
 const api = window.recall,
   call = api.call,
@@ -95,6 +135,7 @@ const terms = new Map(),
   offsets = new Map(),
   reviews = new Map(),
   notes = new Map()
+applyTheme(theme)
 let data,
   active = '',
   panes = [],
@@ -117,14 +158,11 @@ let data,
   focusId = ''
 const byId = (id) => data?.sessions.find((s) => s.sid === id)
 const live = (id) => terms.has(id) && !terms.get(id).exited
-const canRun = (s) =>
-  s.source === 'recall' ||
-  (data.tools[s.source]?.cli &&
-    (s.source !== 'antigravity' || !s.native || s.origin?.includes('antigravity-cli')))
+const canRun = (s) => s.source === 'recall' || Boolean(data.tools[s.source]?.cli)
 const group = () => [...new Set(panes.map((id) => byId(id)?.project).filter(Boolean))]
 const dot = (s) => '<i class="dot ' + (s.unread ? 'wait' : live(s.sid) ? '' : 'off') + '"></i>'
 const title = (s) =>
-  `<div class="flex who grow">${provider(idx(s))}<div class="grow"><h3 class="truncate" title="${esc(s.title)}">${esc(s.title)}</h3><small>${name(s)}</small></div></div>`
+  `<div class="flex who grow">${provider(idx(s))}<div class="grow"><h3 class="truncate" title="${esc(cleanTitle(s.title))}">${esc(cleanTitle(s.title))}</h3><small>${name(s)}</small></div></div>`
 function toast(msg) {
   clearTimeout(noticeTimer)
   $('notice').hidden = false
@@ -199,9 +237,9 @@ function side() {
   const row = (s) =>
     B(
       'open:' + s.sid,
-      logo(idx(s), 15) + '<span class="grow truncate">' + esc(s.title) + '</span>' + dot(s),
+      logo(idx(s), 15) + '<span class="grow truncate">' + esc(cleanTitle(s.title)) + '</span>' + dot(s),
       'nav ' + (panes.includes(s.sid) && page === 'workspace' ? 'visible' : ''),
-      name(s) + ' · ' + s.title,
+      name(s) + ' · ' + cleanTitle(s.title),
     )
   const unpinned = open.filter((s) => !data.pins.includes(s.project))
   return `<aside class="sidebar"><div class="between brandbar">${B('nav:workspace', mark + 'Recall', 'brand')}${icon('sidebar', 'PanelLeft', 'Collapse sidebar')}</div>
@@ -242,7 +280,7 @@ function header() {
   const work = page === 'workspace',
     g = group(),
     label = g.length === 1 ? base(g[0]) : 'Recall'
-  return `<div class="topbar flex">${!sidebar ? icon('sidebar', 'PanelLeft', 'Show sidebar') : ''}<div class="crumb flex grow">${work ? B('projects', I('FolderGit2', 16, 'purple') + '<span class="truncate">' + esc(label) + '</span>') : 'Recall'}<span class="slash">/</span><b>${navs.find((a) => a[0] === page)?.[2] || 'Settings'}</b></div>${icon('sync', 'RefreshCw', 'Sync sources', 15)}
+  return `<div class="topbar flex">${!sidebar ? icon('sidebar', 'PanelLeft', 'Show sidebar') : ''}<div class="crumb flex grow">${work ? B('projects', I('FolderGit2', 16, 'purple') + '<span class="truncate">' + esc(label) + '</span>') : 'Recall'}<span class="slash">/</span><b>${navs.find((a) => a[0] === page)?.[2] || 'Settings'}</b></div>${icon('theme', theme === 'dark' ? 'Sparkles' : 'Aperture', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', 15)}${icon('sync', 'RefreshCw', 'Sync sources', 15)}
  ${work ? '<div class="switch">' + [1, 2, 3].map((n) => B('layout:' + n, I(['', 'Square', 'Columns2', 'Columns3'][n], 15), n === size ? 'selected' : '', n + ' pane layout · Alt+' + n)).join('') + '</div><div class="rule"></div>' : ''}
  ${primary('new', I('Plus', 16) + 'New session')}</div>`
 }
@@ -255,7 +293,7 @@ function library() {
       'open:' + s.sid,
       provider(idx(s)) +
         '<span class="grow"><b class="truncate block">' +
-        esc(s.title) +
+        esc(cleanTitle(s.title)) +
         '</b><small>' +
         esc(base(s.project)) +
         ' · ' +
@@ -396,7 +434,8 @@ function analytics() {
  <p class="small sectionbar">Token counts reported for ${rows.filter((x) => x.tokens_in != null).length} of ${rows.length} sessions. Missing counts are excluded.</p>`
 }
 function settings() {
-  return `<h1>Settings</h1><div class="between sectionbar"><h3>Local histories</h3>${B('sources', 'Save sources', 'ctrl')}</div>${list(sources())}
+  return `<h1>Settings</h1><div class="between sectionbar"><h3>Appearance</h3><div class="switch">${B('setTheme:light', 'Light', theme === 'light' ? 'selected' : '')}${B('setTheme:dark', 'Dark', theme === 'dark' ? 'selected' : '')}</div></div>
+ <div class="between sectionbar"><h3>Local histories</h3>${B('sources', 'Save sources', 'ctrl')}</div>${list(sources())}
  <p class="small block">Turning off a source keeps previous imports.</p>
  <div class="between sectionbar"><h3>Additional sources</h3><div class="flex"><select class="ctrl" id="kind" aria-label="Format">${options(
    types.filter((t) => t !== 'recall').map((t) => [t, providers[types.indexOf(t)]]),

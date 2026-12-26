@@ -9,9 +9,21 @@ const { pathToFileURL } = require('node:url')
 const base = path.resolve(__dirname, '..')
 const win32 = process.platform === 'win32'
 const page = pathToFileURL(path.join(__dirname, 'index.html')).href
+function resolveExe(bin) {
+  if (!win32 || path.isAbsolute(bin)) return bin
+  const exts = (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';')
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    if (!dir) continue
+    for (const ext of ['', ...exts]) {
+      const candidate = path.join(dir, bin + ext)
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate
+    }
+  }
+  return bin
+}
 const engine = app.isPackaged
   ? path.join(process.resourcesPath, 'engine', 'recall-engine' + (win32 ? '.exe' : ''))
-  : process.env.RECALL_PYTHON || 'python'
+  : resolveExe(process.env.RECALL_PYTHON || 'python')
 const args = app.isPackaged ? [] : [path.join(base, 'engine.py')]
 const vault = path.join(
   (win32 ? process.env.USERPROFILE : process.env.HOME) || app.getPath('home'),
@@ -102,8 +114,6 @@ async function openTerm(a) {
   }
   if (record?.native) {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,120}$/.test(record.native)) throw Error('No usable native session ID.')
-    if (source === 'antigravity' && !record.origin.includes('antigravity-cli'))
-      throw Error('Import this conversation in the Antigravity CLI first.')
     argv = [{ claude: '--resume', codex: 'resume', antigravity: '--conversation' }[source], record.native]
   }
   if (win32 && /\.(cmd|bat)$/i.test(cmd)) {
@@ -207,19 +217,36 @@ ipcMain.handle('rpc', async (event, method, a = {}) => {
     clipboard.writeText(String(a.text))
     return true
   }
+  if (method === 'setTheme') {
+    if (win && !win.isDestroyed())
+      win.setBackgroundColor(a.theme === 'dark' ? '#111114' : '#f5f5f7')
+    return true
+  }
   if (method === 'launch') return openTerm(a)
   if (method === 'prompt') {
     const term = terminals.get(a.key)
     if (!term) throw Error('This process has stopped.')
     if (typeof a.text !== 'string' || a.text.length > 16000) throw Error('Use up to 16,000 characters.')
-    // Keep untrusted context on a single line. Only this explicit action submits it.
-    const text = a.text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, ' ').trim()
-    if (!text) throw Error('Enter a message first.')
-    term.write(text)
+    // Preserve multi-line structure for structured handoffs via bracketed paste,
+    // while keeping single-line prompts direct for simple line editors.
+    const cleaned = a.text
+      .replace(/\r\n?/g, '\n')
+      .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/g, '')
+      .trim()
+    if (!cleaned) throw Error('Enter a message first.')
+    if (cleaned.includes('\n')) {
+      term.write('\x1b[200~' + cleaned + '\x1b[201~')
+    } else {
+      term.write(cleaned)
+    }
     // Separate submission from paste for interactive line editors.
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await new Promise((resolve) => setTimeout(resolve, cleaned.includes('\n') ? 140 : 100))
     if (terminals.get(a.key) !== term) throw Error('Session closed before submission.')
     term.write('\r')
+    // Refresh indexed transcripts shortly after sending so Chat view stays current.
+    setTimeout(() => {
+      if (!closing) call('sync').catch(() => {})
+    }, 2000).unref()
     return true
   }
   throw Error('Unknown action')
@@ -259,7 +286,7 @@ app.whenReady().then(async () => {
     height: 910,
     minWidth: 1060,
     minHeight: 670,
-    backgroundColor: '#111114',
+    backgroundColor: '#f5f5f7',
     autoHideMenuBar: true,
     title: 'Recall',
     webPreferences: {
@@ -296,7 +323,7 @@ app.whenReady().then(async () => {
     } catch {}
   }
   await poll()
-  timer = setInterval(poll, 30000)
+  timer = setInterval(poll, 10000)
 })
 app.on('before-quit', () => {
   if (!win || win.isDestroyed()) closing = true
