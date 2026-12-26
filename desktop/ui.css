@@ -134,7 +134,7 @@ dialog .actions{margin-top:14px}
 .empty .ico{width:24px;height:24px}
 .empty h3{color:var(--ink);font-size:17px}
 .empty button{margin-top:5px}
-#toast{background:#192621;color:white;padding:12px 18px;position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:10;border-radius:11px;max-width:700px;box-shadow:0 5px 20px #0002}
+#toast{pointer-events:none;background:#192621;color:white;padding:12px 18px;position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:10;border-radius:11px;max-width:700px;box-shadow:0 5px 20px #0002}
 .skeleton{display:grid;max-width:480px;gap:12px;padding:50px;margin:12vh auto}
 .skeleton>*{background:#e6ebe7;border-radius:7px;height:22px}
 .skeleton b{width:50%}

@@ -83,6 +83,10 @@ class LocalMemory(unittest.TestCase):
         self.assertEqual(updated['current']['value'],'SQLite')
         self.assertEqual(updated['confirmed'][0]['value'],'PostgreSQL')
         self.assertEqual(updated['previous']['value'],'PostgreSQL')
+        packet=self.call('context',{'sid':latest['sid']})
+        self.assertEqual(packet['decisions'][0]['value'],'PostgreSQL')
+        self.assertTrue(packet['decisions'][0]['review'])
+        self.assertIn('database-review',packet['skills'])
         self.assertIn('Confirmed by you',self.call('export',{'project':self.atlas}))
         self.assertEqual(self.call('home',{})['vectors'],17)
 

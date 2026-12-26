@@ -52,6 +52,9 @@ def detect():
                     exe=str(f)
                     break
         found=any((root/path).is_file() for root in locations for path in paths[source])
+        if os.name=='nt' and source=='chatgpt':
+            packages=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'AppData/Local')))/'Packages'
+            found=found or any(packages.glob('OpenAI.ChatGPT*'))
         result[source]={'app':bool(exe or found),'cli':exe,'logs':0}
     for src,root in adapters.roots():
         if root.is_dir():
@@ -72,6 +75,8 @@ def metadata(path,source):
                 continue
             e=json.loads(line)
             payload=e.get('payload') or {}
+            if not isinstance(payload,dict):
+                payload={}
             m=e.get('message') or {}
             if not isinstance(m,dict):
                 m={}
@@ -83,7 +88,7 @@ def metadata(path,source):
                 stats=(payload.get('info') or {}).get('total_token_usage') or {}
             if source=='antigravity' and e.get('type')=='PLANNER_RESPONSE':
                 stats=e
-            if 'input_tokens' in stats or 'output_tokens' in stats:
+            if isinstance(stats,dict) and ('input_tokens' in stats or 'output_tokens' in stats):
                 point=[max(0,int(stats.get(k) or 0)) for k in ('input_tokens','output_tokens')]
                 key=m.get('id')
                 if source=='codex':
@@ -195,3 +200,19 @@ def markdown(db,project):
         if x['project']==project:
             lines.append(f"- {x['at'][:10]} · {x['source']} · {literal(x['title'])} · {x['sid']}")
     return '\n'.join(lines)+'\n'
+
+
+def context(db,sid):
+    """Only explicit confirmations enter the handoff summary."""
+    session=detail(db,sid)
+    project=session['project']
+    decisions=[]
+    for group in changes(db,project):
+        if not project and group['current']['sid']!=sid:
+            continue
+        if group['confirmed']:
+            latest=group['confirmed'][0]
+            decisions.append({'topic':group['key'],'value':latest['value'],'evidence':latest['evidence'],
+                              'review':latest['value'].casefold()!=group['current']['value'].casefold()})
+    return dict(project=project,sid=sid,instructions=session['instructions'],skills=session['skills'],
+                decisions=decisions,mail=session['mail'][:4])

@@ -56,3 +56,24 @@ jobs:
           path: desktop/out/Recall-Setup-*-x64.exe
           if-no-files-found: error
           compression-level: 0
+
+  preview:
+    needs: windows
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release desktop preview ')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Recall-Windows-x64
+      - name: Publish the verified installer to the private repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          installer=$(find . -name 'Recall-Setup-*-x64.exe' -type f -printf '%f\n')
+          [[ "$installer" =~ ^Recall-Setup-([0-9]+\.[0-9]+\.[0-9]+)-x64\.exe$ ]]
+          tag="v${BASH_REMATCH[1]}-preview"
+          sha256sum "$installer" > SHA256SUMS.txt
+          gh release create "$tag" "$installer" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Recall Desktop $tag" --notes "Windows x64. This per-user installer is unsigned. The offline model is included. See the README for supported histories and CLI requirements."

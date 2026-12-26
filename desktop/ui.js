@@ -30,6 +30,7 @@ function toast(text){
   toastId=setTimeout(()=>$('toast').hidden=true,3600)
 }
 function fail(e){
+  console.error(String(e))
   const msg=String(e.message||e).split('Error: ').pop()
   if($('dialog').open)$('error').textContent=msg
   else toast(msg)
@@ -44,7 +45,7 @@ const status=s=>`<span class="dot ${s.errors?.length?'warn':''}"></span><span cl
 function sources(){
   return Object.entries(data.tools).map(([s,x])=>{
     const selectable=s!=='chatgpt'&&(x.logs||x.app||data.sources?.includes(s))
-    const note=s==='chatgpt'?'Import an export file':(x.logs?num(x.logs)+' transcript'+(x.logs===1?'':'s')+(x.cli?' · CLI ready':''):x.app?'Installed · no logs yet':'No local logs found')
+    const note=s==='chatgpt'?(x.app?'Installed · import an export':'Import an export file'):(x.logs?num(x.logs)+' transcript'+(x.logs===1?'':'s')+(x.cli?' · CLI ready':''):x.app?'Installed · no logs yet':'No local logs found')
     return `<label class="line source-line"><span class="bigicon">${appIcon(s)}</span><span class="grow"><strong>${names[s]}</strong><small>${note}</small></span>${s==='chatgpt'?btn('pick','Import','secondary','chatgpt'):`<input type="checkbox" aria-label="${names[s]}" name="sources" value="${s}" ${!selectable?'disabled':''} ${(data.sources||[]).includes(s)||(data.sources===null&&selectable)?'checked':''}>`}</label>`
   }).join('')
 }
@@ -120,9 +121,9 @@ function settings(){
   return page('Settings','Your memory stays on this computer.',`<div class="section"><h3>Watch local histories</h3>${sources()}<div class="between" style="margin-top:16px"><small>Turning off a source keeps previous imports.</small>${btn('sources','Save sources','secondary')}</div></div>
   <div class="section"><h3>Additional sources</h3>${data.extras.map(([s,p],i)=>`<div class="line row">${appIcon(s)}<span class="grow trunc" title="${esc(p)}">${esc(p)}</span>${ib('remove','X','Stop syncing',i)}</div>`).join('')}
   <div class="row"><select class="filter" id="add-kind">${options(Object.entries(names),'manual')}</select>${btn('pick','Add file','secondary')}${btn('pick-folder','Add folder','secondary')}</div></div>
-  <div class="section"><h3>Local memory</h3><p class="small">${esc(data.vault)}<br>${num(data.sessions.length)} sessions · ${num(data.vectors)} indexed passages</p>
+  <div class="section"><h3>Local memory</h3><p class="small">${esc(data.vault)}<br><span id="vault-info">${num(data.sessions.length)} sessions · ${num(data.vectors)} indexed passages</span></p>
   <div class="row" style="margin-top:16px">${btn('backup',icon('Download')+'Back up','secondary')}${btn('mcp','Connect an agent','secondary')}${btn('sync','Sync now','secondary')}</div></div>
-  <div class="section">${data.status.errors.map(t=>'<p>'+esc(t)+'</p>').join('')}</div>`)
+  <div class="section" id="import-errors">${data.status.errors.map(t=>'<p>'+esc(t)+'</p>').join('')}</div>`)
 }
 function terminals(){
   return terms.size?`<div class="term-tabs">${[...terms.values()].map(t=>btn('switch',appIcon(t.source)+'<span class="trunc">'+esc(base(t.cwd))+(t.exited?' · Closed':'')+'</span>','subtle '+selected(active===t.key),t.key)).join('')}<span class="grow"></span>${terms.size>1?ib('split','Columns2',split?'Single pane':'Split view'):''}${ib('new','Plus','New terminal')}</div>`:empty('Terminal','Start a terminal','Open a CLI or resume a session from its history.',btn('new','New terminal','primary'))
@@ -220,8 +221,11 @@ async function open(id,tid=''){
   await refresh()
 }
 const mailText=m=>m.map(x=>x.body).join('\n\n')
+function decisionNotes(d){
+  return (d.decisions||[]).map(x=>x.topic+' — '+x.value+(x.review?' (newer evidence differs, check before use)':'')).join('\n')
+}
 function packet(d){
-  return [d.instructions,d.skills.length?'Skills used: '+d.skills.join(', '):'',mailText(d.mail.slice(0,4))].filter(Boolean).join('\n\n')
+  return [d.instructions,decisionNotes(d),d.skills.length?'Skills used: '+d.skills.join(', '):'',mailText(d.mail.slice(0,4))].filter(Boolean).join('\n\n')
 }
 function startModal(source,id){
   launchInfo={source,sid:id}
@@ -264,7 +268,7 @@ async function act(a,k){
   }
   if(a==='remove'){await call('remove',{index:+k});return refresh(true)}
   if(a==='pin'){await call('pin',{project:k,value:!data.pins.includes(k)});return refresh(true)}
-  if(a==='assign')return modal('Assign project',`<label for="assignment">Choose a project or enter a new name</label><input class="field" list="choices" id="assignment" value="${esc(detail.project)}"><datalist id="choices">${projectList().map(p=>'<option value="'+esc(p)+'"></option>').join('')}</datalist>`,btn('save-project','Save project','primary'))
+  if(a==='assign'){close();return modal('Assign project',`<label for="assignment">Choose a project or enter a new name</label><input class="field" list="choices" id="assignment" value="${esc(detail.project)}"><datalist id="choices">${projectList().map(p=>'<option value="'+esc(p)+'"></option>').join('')}</datalist>`,btn('save-project','Save project','primary'))}
   if(a==='save-project'){
     const value=$('assignment').value.trim()
     await call('project',{sid,value});close();project='';return refresh()
@@ -281,7 +285,8 @@ async function act(a,k){
     const targets=data.sessions.filter(x=>x.sid!==sid&&!x.archived).sort((a,b)=>Number(b.project===detail.project)-Number(a.project===detail.project))
     if(!targets.length)return toast('Import another session to send a handoff.')
     const choices=targets.map(x=>[x.sid,names[x.source]+' · '+base(x.project)+' · '+ellipsis(x.title,48)])
-    const body=[detail.instructions,detail.skills.length?'Skills used: '+detail.skills.join(', '):'',...detail.messages.slice(-4).map(m=>(m.role==='user'?'User':'Assistant')+': '+ellipsis(m.body,1500))].filter(Boolean).join('\n\n')
+    const snapshot=await call('context',{sid})
+    const body=[detail.instructions,decisionNotes(snapshot),detail.skills.length?'Skills used: '+detail.skills.join(', '):'',...detail.messages.slice(-4).map(m=>(m.role==='user'?'User':'Assistant')+': '+ellipsis(m.body,1500))].filter(Boolean).join('\n\n')
     return modal('Hand off context',`<label for="target">Destination</label><select class="field" id="target">${options(choices,'')}</select><label for="draft">Review what to share</label><textarea id="draft" rows="10" maxlength="16000">${esc(body)}</textarea><p>Saved in the destination inbox on this computer.</p>`,btn('deliver','Send to inbox','primary'))
   }
   if(a==='deliver'){await call('handoff',{sid,target:$('target').value,body:$('draft').value});close();toast('Handoff saved');return refresh(true)}
@@ -330,9 +335,14 @@ async function act(a,k){
     close();api.term('close',k);const t=terms.get(k);t.x.dispose();t.pane.remove();terms.delete(k)
     active=terms.keys().next().value||'';return render()
   }
+  if(a==='insert'){
+    const text=$('packet').value
+    if(!terms.has(k)||terms.get(k).exited)throw Error('The session has stopped')
+    close();api.term('insert',k,text);terms.get(k).x.focus();return
+  }
   if(a==='context'){
-    const d=await call('session',{sid:terms.get(k).sid})
-    return modal('Session context',`<p>Review before pasting into the terminal.</p><textarea rows="10" id="packet">${esc(packet(d))}</textarea>`,btn('copy-packet','Copy context','primary'))
+    const d=await call('context',{sid:terms.get(k).sid})
+    return modal('Session context',`<p>Review before pasting into the terminal.</p><textarea rows="10" id="packet">${esc(packet(d))}</textarea>`,btn('copy-packet','Copy context','secondary')+btn('insert','Insert draft','primary',k))
   }
 }
 document.addEventListener('click',e=>{
@@ -372,6 +382,11 @@ async function start(){
     if($('state'))$('state').innerHTML=status(s)
     if(s.revision!==data.status.revision&&s.phase!=='reading'&&!$('dialog').open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)){
       if(view==='settings'||$('instructions')){
+        if(view==='settings'){
+          const state=await call('home')
+          if($('vault-info'))$('vault-info').textContent=num(state.sessions.length)+' sessions · '+num(state.vectors)+' indexed passages'
+          if($('import-errors'))$('import-errors').textContent=s.errors.join(' · ')
+        }
         data.status=s
         return
       }

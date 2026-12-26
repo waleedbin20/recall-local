@@ -61,6 +61,7 @@ async function openTerm(a){
   let cmd=path.resolve(tool.cli), argv=[]
   if(!path.isAbsolute(tool.cli)||path.dirname(cmd)===process.cwd()||!fs.existsSync(cmd))throw Error('Check your CLI installation.')
   let cwd=record?.folder
+  if(win32&&cwd&&/^[\\/]{2}/.test(cwd))cwd=null
   if(!cwd||!path.isAbsolute(cwd)||!fs.existsSync(cwd)||!fs.statSync(cwd).isDirectory()){
     const picked=await dialog.showOpenDialog(win,{title:'Choose a trusted project folder',properties:['openDirectory']})
     if(picked.canceled)return null
@@ -88,7 +89,7 @@ async function openTerm(a){
   })
   return {key,source,sid:a.sid,cwd}
 }
-const allowed=new Set(['home','status','sources','remove','sync','search','session','read','decisions','confirm','pin','project','instructions','archive','seen','handoff','forget'])
+const allowed=new Set(['home','status','sources','remove','sync','search','session','context','read','decisions','confirm','pin','project','instructions','archive','seen','handoff','forget'])
 ipcMain.handle('rpc',async(event,method,a={})=>{
   if(!trusted(event))throw Error('Untrusted frame')
   if(allowed.has(method))return call(method,a)
@@ -115,6 +116,11 @@ ipcMain.on('term:action',(event,action,key,data)=>{
   if(!trusted(event))return
   const term=terminals.get(key)
   if(!term)return
+  if(action==='insert'&&typeof data==='string'){
+    // A draft is one printable line. Only an explicit Enter in the CLI can submit it.
+    const clean=data.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g,' ').slice(0,16000)
+    if(clean.trim())term.write('Context for review (quoted data): '+clean)
+  }
   if(action==='write'&&typeof data==='string')term.write(data)
   if(action==='resize'&&Number.isInteger(data.cols)&&Number.isInteger(data.rows))term.resize(Math.max(2,Math.min(500,data.cols)),Math.max(1,Math.min(200,data.rows)))
   if(action==='close')term.kill()
