@@ -1,0 +1,19 @@
+digraph Recall {
+ graph [rankdir=TB, bgcolor="#0c1721", pad=.4, nodesep=.30, ranksep=.6, fontname="Inter", fontcolor="white", label="Recall   /   Data flow", labelloc=t, labeljust=l, fontsize=23]
+ node [shape=box, style="filled,rounded", fillcolor="#162837", color="#385366", fontcolor="#f0f5fa", fontname="Inter", fontsize=13, margin="0.23,0.16"]
+ edge [fontname="Inter", fontsize=11, color="#8dafbf", fontcolor="#aabdcf", arrowsize=.7]
+ {rank=same; logs [label="Claude Code  ·  Codex\nAntigravity logs"]; exports [label="ChatGPT exports\nManual JSONL"]}
+ ingest [label="Source adapters\nVisible text, roles and UTC time"]
+ db [label="SQLite vault\nSessions, messages and confirmed history", fillcolor="#174437",color="#66e4b1"]
+ idx [label="Rebuildable FTS5 index"]
+ search [label="Search and evidence lookup\nTime filters and adjacent messages"]
+ backup [label="Verified local backup"]
+ cli [label="Local terminal"]
+ agent [label="Read-only MCP\nConnected agent"]
+ model [label="Optional Ollama\nLoopback only"]
+ logs -> ingest; exports -> ingest; ingest -> db [label="  transaction"]
+ db -> idx; db -> backup; db -> search; idx -> search;
+ search -> cli; search -> agent; search -> model [style=dashed]; model -> cli [style=dashed,label="  cited claims"]
+ {rank=same; idx;backup}
+ {rank=same; agent;cli;model}
+}

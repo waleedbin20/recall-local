@@ -1,0 +1,4 @@
+interface:
+  display_name: "Recall Setup"
+  short_description: "Install and verify local cross-agent session memory"
+  default_prompt: "Use $recall-setup to install Recall from this repository and verify its local memory tools."

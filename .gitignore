@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.db*
+*.sqlite*
+*.jsonl
+*.zip
+*.pyz
+*.env*
+conversations*.json
+.recall/
