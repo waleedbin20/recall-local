@@ -132,15 +132,15 @@ async function openTerm(a) {
   const pty =
     app.isPackaged && win32
       ? require(
-          path.join(
-            process.resourcesPath,
-            'app.asar.unpacked',
-            'node_modules',
-            'node-pty',
-            'lib',
-            'index.js',
-          ),
-        )
+        path.join(
+          process.resourcesPath,
+          'app.asar.unpacked',
+          'node_modules',
+          'node-pty',
+          'lib',
+          'index.js',
+        ),
+      )
       : require('node-pty')
   const proc = pty.spawn(cmd, argv, {
     name: 'xterm-256color',
@@ -154,7 +154,7 @@ async function openTerm(a) {
   proc.onExit(({ exitCode }) => {
     terminals.delete(key)
     emit('term:exit', key, exitCode)
-    if (!closing) call('sync').catch(() => {})
+    if (!closing) call('sync').catch(() => { })
   })
   return { key, source, sid, cwd }
 }
@@ -178,6 +178,9 @@ const allowed = new Set([
   'seen',
   'handoff',
   'forget',
+  'skills',
+  'readSkill',
+  'shareSkill',
 ])
 ipcMain.handle('rpc', async (event, method, a = {}) => {
   if (!trusted(event)) throw Error('Untrusted frame')
@@ -245,7 +248,7 @@ ipcMain.handle('rpc', async (event, method, a = {}) => {
     term.write('\r')
     // Refresh indexed transcripts shortly after sending so Chat view stays current.
     setTimeout(() => {
-      if (!closing) call('sync').catch(() => {})
+      if (!closing) call('sync').catch(() => { })
     }, 2000).unref()
     return true
   }
@@ -320,7 +323,7 @@ app.whenReady().then(async () => {
   const poll = async () => {
     try {
       if ((await call('home')).sources !== null) await call('sync')
-    } catch {}
+    } catch { }
   }
   await poll()
   timer = setInterval(poll, 10000)

@@ -300,6 +300,119 @@ def markdown(db,project):
     return '\n'.join(lines)+'\n'
 
 
+def _skill_roots():
+    home=Path.home()
+    return [
+        ('claude','personal',Path(os.getenv('CLAUDE_CONFIG_DIR',home/'.claude'))/'skills'),
+        ('claude','plugin',Path(os.getenv('CLAUDE_CONFIG_DIR',home/'.claude'))/'plugins'),
+        ('antigravity','personal',home/'.gemini'/'config'/'skills'),
+        ('antigravity','plugin',home/'.gemini'/'config'/'plugins'),
+        ('antigravity','builtin',home/'.gemini'/'antigravity'/'builtin'/'skills'),
+        ('shared','shared',home/'.agents'/'skills'),
+    ]
+
+
+def _parse_skill_meta(skill_md):
+    name=skill_md.parent.name
+    desc=''
+    try:
+        text=skill_md.read_text(encoding='utf-8',errors='replace')[:4000]
+    except OSError:
+        return name,desc,''
+    fm=re.match(r'^---\s*\r?\n(.*?)\r?\n---',text,re.S)
+    if fm:
+        block=fm.group(1)
+        mn=re.search(r'^name:\s*(.+)$',block,re.M)
+        if mn:
+            val=mn.group(1).strip().strip('"\'')
+            if val:
+                name=adapters.clean(val)[:80]
+        md=re.search(r'^description:\s*(.+)$',block,re.M)
+        if md:
+            val=md.group(1).strip().strip('"\'')
+            if val and val not in ('|','>','|-','>-'):
+                desc=adapters.clean(val)[:240]
+            else:
+                after=block[md.end():]
+                lines=[]
+                for ln in after.splitlines():
+                    if ln.startswith((' ','\t')):
+                        lines.append(ln.strip())
+                    elif ln.strip():
+                        break
+                desc=adapters.clean(' '.join(lines))[:240]
+    return name,desc,text[:12000]
+
+
+def skills_catalog():
+    by_key={}
+    for source,scope,root in _skill_roots():
+        if not root.is_dir():
+            continue
+        for md in sorted(root.rglob('SKILL.md')):
+            if md.is_symlink() or not md.is_file():
+                continue
+            name,desc,_=_parse_skill_meta(md)
+            key=name.lower()
+            entry=by_key.get(key)
+            if not entry:
+                entry={
+                    'name':name,
+                    'description':desc,
+                    'sources':[],
+                    'scopes':[],
+                    'path':str(md.parent),
+                    'paths':{},
+                }
+                by_key[key]=entry
+            elif not entry['description'] and desc:
+                entry['description']=desc
+            if source not in entry['sources']:
+                entry['sources'].append(source)
+            if scope not in entry['scopes']:
+                entry['scopes'].append(scope)
+            entry['paths'].setdefault(source,str(md.parent))
+    return sorted(by_key.values(),key=lambda x:x['name'].lower())
+
+
+def read_skill(skill_dir):
+    target=Path(skill_dir).resolve()
+    allowed=[r.resolve() for _,_,r in _skill_roots() if r.is_dir()]
+    if not any(target==r or r in target.parents for r in allowed):
+        raise ValueError('Skill path is outside known skill folders')
+    md=target/'SKILL.md'
+    if not md.is_file():
+        raise ValueError('SKILL.md not found')
+    name,desc,body=_parse_skill_meta(md)
+    return {'name':name,'description':desc,'body':body,'path':str(target)}
+
+
+def share_skill(skill_dir,target_tool):
+    if target_tool not in ('claude','antigravity','shared'):
+        raise ValueError('Unsupported target tool')
+    src=Path(skill_dir).resolve()
+    allowed=[r.resolve() for _,_,r in _skill_roots() if r.is_dir()]
+    if not any(src==r or r in src.parents for r in allowed):
+        raise ValueError('Skill path is outside known skill folders')
+    md=src/'SKILL.md'
+    if not md.is_file():
+        raise ValueError('SKILL.md not found')
+    name,_,_=_parse_skill_meta(md)
+    safe_name=re.sub(r'[^a-zA-Z0-9._-]','-',name).strip('-') or src.name
+    home=Path.home()
+    dest_root={
+        'claude':Path(os.getenv('CLAUDE_CONFIG_DIR',home/'.claude'))/'skills',
+        'antigravity':home/'.gemini'/'config'/'skills',
+        'shared':home/'.agents'/'skills',
+    }[target_tool]
+    dest_root.mkdir(parents=True,exist_ok=True)
+    dest=dest_root/safe_name
+    if dest.exists():
+        raise ValueError(f'{safe_name} is already installed in {target_tool}')
+    shutil.copytree(src,dest,symlinks=False)
+    return {'name':safe_name,'target':target_tool,'path':str(dest)}
+
+
 def context(db,sid):
     """Only explicit confirmations enter the handoff summary."""
     session=detail(db,sid)

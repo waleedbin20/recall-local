@@ -488,11 +488,48 @@ async function act(a) {
       page = 'memory'
       return refresh()
 
+    case 'skillFilter':
+      skillFilter = id
+      return render()
+    case 'clearSkillQuery':
+      skillQuery = ''
+      return render()
+    case 'previewSkill': {
+      const sk = installedSkills[Number(id)]
+      if (!sk) return
+      const full = await call('readSkill', { path: sk.path })
+      return modal(full.name, `<small class="block wrap">${esc(full.path)}</small><div class="prose" style="margin-top:12px">${formatMessage(full.body)}</div>`)
+    }
+    case 'copySkill': {
+      const sk = installedSkills[Number(id)]
+      if (!sk) return
+      const res = await call('shareSkill', { path: sk.path, target: k })
+      installedSkills = await call('skills')
+      toast('Copied ' + res.name + ' to ' + k)
+      return render()
+    }
     case 'skill':
+      if (!installedSkills.length) {
+        try {
+          installedSkills = await call('skills')
+        } catch {}
+      }
       return modal(
         'Session skill',
         input('chosen', 'Skill name', d.chosen || d.skills[0] || '') +
-          d.skills.map((v, i) => item('choose:' + id + ':' + i, 'Zap', v)).join('') +
+          (d.skills.length
+            ? '<small class="block">Used in this session</small>' +
+              d.skills.map((v, i) => item('choose:' + id + ':' + i, 'Zap', v)).join('')
+            : '') +
+          (installedSkills.length
+            ? '<small class="block">Available across Claude & Antigravity</small>' +
+              installedSkills
+                .slice(0, 40)
+                .map((sk) =>
+                  item('chooseAny:' + id + ':' + encodeURIComponent(sk.name), 'Sparkles', sk.name, sk.sources.join(' · ')),
+                )
+                .join('')
+            : '') +
           para(
             'Save a preference or insert the skill name into your draft. The CLI controls which skills run.',
           ),
@@ -500,6 +537,9 @@ async function act(a) {
       )
     case 'choose':
       $('chosen').value = d.skills[k]
+      return
+    case 'chooseAny':
+      $('chosen').value = decodeURIComponent(k)
       return
     case 'saveSkill':
     case 'use': {
@@ -607,6 +647,11 @@ document.addEventListener('input', (e) => {
     fit()
   }
   if (id.startsWith('notes-')) notes.set(id.slice(6), value)
+  if (id === 'skillQuery') {
+    skillQuery = value
+    render()
+    return
+  }
   if (id === 'query') {
     query = value
     epoch++

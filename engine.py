@@ -126,6 +126,12 @@ class Engine:
             return ws.context(db,sid)
         if method=='read':
             return clients.call(db,'recall_read',a)
+        if method=='skills':
+            return ws.skills_catalog()
+        if method=='readSkill':
+            return ws.read_skill(a['path'])
+        if method=='shareSkill':
+            return ws.share_skill(a['path'],a['target'])
         if method=='export':
             return ws.markdown(db,a['project'])
         if method=='backup':

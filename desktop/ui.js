@@ -126,6 +126,7 @@ const navs = [
   ['workspace', 'PanelsTopLeft', 'Workspace'],
   ['sessions', 'MessagesSquare', 'Sessions'],
   ['memory', 'Layers', 'Memory'],
+  ['skills', 'Sparkles', 'Skills'],
   ['usage', 'ChartNoAxesColumn', 'Usage'],
 ]
 const terms = new Map(),
@@ -148,6 +149,9 @@ let data,
   query = '',
   results = [],
   decisions = [],
+  installedSkills = [],
+  skillFilter = '',
+  skillQuery = '',
   period = 14,
   archive = false,
   sidebar = true,
@@ -434,6 +438,55 @@ function analytics() {
       .join(''),
   )}
  <p class="small sectionbar">Token counts reported for ${rows.filter((x) => x.tokens_in != null).length} of ${rows.length} sessions. Missing counts are excluded.</p>`
+}
+function skillsView() {
+  const q = skillQuery.trim().toLowerCase()
+  const filtered = installedSkills.filter(
+    (sk) =>
+      (!skillFilter || sk.sources.includes(skillFilter)) &&
+      (!q ||
+        sk.name.toLowerCase().includes(q) ||
+        (sk.description || '').toLowerCase().includes(q)),
+  )
+  const counts = {
+    '': installedSkills.length,
+    claude: installedSkills.filter((s) => s.sources.includes('claude')).length,
+    antigravity: installedSkills.filter((s) => s.sources.includes('antigravity')).length,
+    shared: installedSkills.filter((s) => s.sources.includes('shared')).length,
+  }
+  const badge = (src) => {
+    const label = src === 'claude' ? 'Claude' : src === 'antigravity' ? 'Antigravity' : 'Shared'
+    return `<span class="pill">${label}</span>`
+  }
+  const rows = filtered
+    .slice(0, 120)
+    .map((sk) => {
+      const idxAll = installedSkills.indexOf(sk)
+      const shareBtns = ['claude', 'antigravity', 'shared']
+        .filter((t) => !sk.sources.includes(t))
+        .map((t) =>
+          B(
+            'copySkill:' + idxAll + ':' + t,
+            I('Plus', 12) + (t === 'claude' ? 'Claude' : t === 'antigravity' ? 'Antigravity' : 'Shared'),
+            'ctrl mini',
+            'Copy skill to ' + t,
+          ),
+        )
+        .join('')
+      return `<div class="entry skill-entry"><div class="grow"><div class="flex tight"><b>${esc(sk.name)}</b>${sk.sources.map(badge).join('')}</div><small class="wrap">${esc(sk.description || sk.path)}</small></div><div class="flex tight skill-actions">${B('previewSkill:' + idxAll, I('Eye', 13) + 'View', 'ctrl mini bare')}${shareBtns}</div></div>`
+    })
+    .join('')
+  return `<div class="between"><h1>Skills</h1><small>${fmt(filtered.length)} of ${fmt(installedSkills.length)}</small></div>
+ <div class="filters" style="margin-top:16px">${[
+   ['', 'All'],
+   ['claude', 'Claude Code'],
+   ['antigravity', 'Antigravity'],
+   ['shared', 'Shared'],
+ ]
+   .map(([k, t]) => B('skillFilter:' + k, `${t} <span class="count">${counts[k]}</span>`, skillFilter === k ? 'selected' : ''))
+   .join('')}</div>
+ <div class="memory-search field flex">${I('Search', 17, 'sub')}<input id="skillQuery" placeholder="Filter skills by name or description" aria-label="Filter skills" value="${esc(skillQuery)}">${skillQuery ? icon('clearSkillQuery', 'X', 'Clear') : ''}</div>
+ ${list(rows, 'No matching skills')}${filtered.length > 120 ? `<p class="small block">Showing first 120 of ${fmt(filtered.length)}. Refine your search to narrow down.</p>` : ''}`
 }
 function settings() {
   return `<h1>Settings</h1><div class="between sectionbar"><h3>Appearance</h3><div class="switch">${B('setTheme:light', 'Light', theme === 'light' ? 'selected' : '')}${B('setTheme:dark', 'Dark', theme === 'dark' ? 'selected' : '')}</div></div>

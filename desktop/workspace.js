@@ -322,7 +322,7 @@ function render() {
       : '<div class="grow scroll" id="page-' +
         page +
         '"><div class="paper">' +
-        { sessions: library, memory: memoryView, usage: analytics, settings }[page]() +
+        { sessions: library, memory: memoryView, skills: skillsView, usage: analytics, settings }[page]() +
         '</div></div>'
   $('app').innerHTML = side() + '<main>' + header() + body + '</main>'
   for (const n of document.querySelectorAll('.scroll[id]')) {
@@ -346,6 +346,11 @@ function grow(el) {
 async function refresh() {
   const version = ++epoch
   const state = await call('home')
+  if (page === 'skills' && !installedSkills.length) {
+    try {
+      installedSkills = await call('skills')
+    } catch {}
+  }
   if (version !== epoch) return
   const valid = panes.filter((id) => state.sessions.some((s) => s.sid === id)).slice(0, size)
   const info = new Map()
@@ -360,6 +365,11 @@ async function refresh() {
     choices = all.filter((g) =>
       g.items.some((x) => (!tool || x.source === tool) && (!query.trim() || hits.some((h) => h.id === x.id))),
     )
+  }
+  if (page === 'skills' && !installedSkills.length) {
+    try {
+      installedSkills = await call('skills')
+    } catch {}
   }
   if (version !== epoch) return
   if (!valid.includes(active)) active = valid[0] || ''
