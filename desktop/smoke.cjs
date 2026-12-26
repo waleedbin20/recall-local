@@ -135,6 +135,8 @@ async function run(){
   assert.equal(fresh.pins.length,1)
   assert.equal((await rpc('session',{sid:target})).mail.length,1)
   assert.equal((await rpc('decisions')).filter(g=>g.confirmed.length).length,1)
+  await app.close()
+  app=null
   assert.deepEqual(failures,[])
   assert.deepEqual(network,[])
   console.log('PASS onboarding, embeddings, project pin, source navigation, decision review, usage, skill handoff, two native PTYs, draft input and restart')
@@ -150,5 +152,11 @@ run().catch(async err=>{
 }).finally(async()=>{
   if(app){try{await app.evaluate(({app})=>app.exit(0))}catch{}}
   clearTimeout(watchdog)
-  fs.rmSync(tmp,{recursive:true,force:true,maxRetries:4,retryDelay:400})
+  // The CI workspace is ephemeral. Windows may briefly retain a Chromium profile lock.
+  try{
+    await fs.promises.rm(tmp,{recursive:true,force:true,maxRetries:6,retryDelay:350})
+  }catch(err){
+    if(!windows||!['EPERM','EBUSY','ENOTEMPTY'].includes(err.code))throw err
+    console.warn('Windows retained a temporary synthetic test profile:',tmp)
+  }
 })
