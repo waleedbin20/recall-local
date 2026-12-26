@@ -1,12 +1,27 @@
-# Recall
+# Recall Desktop
 
-[Download the source ZIP](https://github.com/waleedbin20/recall-local/archive/refs/heads/main.zip) · [Check the latest build](https://github.com/waleedbin20/recall-local/actions/workflows/verify.yml)
+Search your local AI sessions, track project decisions and move work between Claude Code, Codex and Antigravity. Import a ChatGPT export to include those conversations.
 
-**Find what you asked, who answered and why a decision changed across your local AI sessions.** Recall indexes selected conversations on your computer and exposes evidence through a terminal and a read-only Model Context Protocol (MCP) server.
+**[Windows x64 preview](https://github.com/waleedbin20/recall-local/releases/tag/v0.2.0-preview)** · [Watch the 32-second walkthrough](docs/desktop.mp4) · [Desktop guide and diagrams](docs/desktop.md) · [Setup skill](.agents/skills/recall-setup/SKILL.md)
 
-[Watch the 26-second walkthrough](docs/recall-demo.mp4) · [Architecture](#architecture) · [Verification and limits](docs/verification.md) · [Setup skill](.agents/skills/recall-setup/SKILL.md)
+![Recall showing fictional sessions from three tools](docs/desktop-sessions.png)
 
-## Quick start
+## Get started on Windows
+
+1. Sign in to this private repository and download **Recall-Setup-0.2.0-x64.exe**. The preview installer is unsigned. Compare the output of `Get-FileHash .\Recall-Setup-0.2.0-x64.exe` with **SHA256SUMS.txt** on the release page.
+2. Open the installer, launch Recall, review the detected histories and choose **Set up Recall**. Indexing runs locally and includes the model. Select a ChatGPT export separately. If you already use the CLI, back up its vault first.
+3. Pin your project. Press **Ctrl K** to find a past request even if you remember different words. Use **Decisions** to compare statements across sessions and confirm the one that applies.
+4. Choose **Hand off** to share reviewed context with another local session. Use **Resume** or **Ctrl N** for installed agent CLIs. **Usage** breaks down sessions, prompts and reported token counts by tool.
+
+Search and the local inbox work offline. The vault is plaintext. External CLIs and connected agents may send prompts or retrieved data to their providers. Recall can launch supported CLIs and read supported histories. It cannot take over existing IDE windows. See [integration limits, privacy and backups](docs/desktop.md) before combining work and personal histories.
+
+[Windows build and tests](https://github.com/waleedbin20/recall-local/actions/workflows/desktop.yml) · [Source ZIP](https://github.com/waleedbin20/recall-local/archive/refs/heads/main.zip) · [CLI verification](https://github.com/waleedbin20/recall-local/actions/workflows/verify.yml)
+
+## Optional standalone CLI
+
+The rest of this page covers the original Python CLI and its keyword search. Use the desktop app above for semantic search, automatic decision candidates and terminal management. The scripts below install only the standalone CLI.
+
+[CLI walkthrough](docs/recall-demo.mp4) · [CLI architecture](#architecture) · [Verification and limits](docs/verification.md)
 
 Use Python 3.10+ with SQLite FTS5. There are no pip dependencies. Download and extract the project, or clone it. On macOS open **Setup.command**. On Windows open **Setup.cmd**. If your system prevents launching downloaded scripts, use the terminal command from the extracted project instead. On Windows replace `python3` with `py -3`.
 
