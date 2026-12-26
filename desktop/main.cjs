@@ -78,7 +78,8 @@ async function openTerm(a){
     cmd=path.join(process.env.SystemRoot,'System32','cmd.exe')
   }
   const key=randomUUID()
-  const pty=require('node-pty')
+  // Windows ConPTY launches a worker and helper relative to the real package path.
+  const pty=app.isPackaged&&win32?require(path.join(process.resourcesPath,'app.asar.unpacked','node_modules','node-pty','lib','index.js')):require('node-pty')
   const proc=pty.spawn(cmd,argv,{name:'xterm-256color',cols:100,rows:26,cwd,env:{...process.env,TERM:'xterm-256color'}})
   terminals.set(key,proc)
   proc.onData(data=>emit('term:out',key,data))
@@ -123,7 +124,11 @@ ipcMain.on('term:action',(event,action,key,data)=>{
   }
   if(action==='write'&&typeof data==='string')term.write(data)
   if(action==='resize'&&Number.isInteger(data.cols)&&Number.isInteger(data.rows))term.resize(Math.max(2,Math.min(500,data.cols)),Math.max(1,Math.min(200,data.rows)))
-  if(action==='close')term.kill()
+  if(action==='close'){
+    // The user already confirmed stop. A Windows exit event may arrive after the window closes.
+    terminals.delete(key)
+    term.kill()
+  }
 })
 app.whenReady().then(async()=>{
   if(win32&&!app.requestSingleInstanceLock()){app.quit();return}

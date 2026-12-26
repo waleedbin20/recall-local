@@ -98,6 +98,7 @@ class Encoder:
             rest=re.sub(r'\b'+re.escape(Path(named[0]).name)+r'\b','',query,flags=re.I)
             if memory.words(rest):
                 query,project=rest,named[0]
+        earliest=bool(re.search(r'\b(first|initial|initially|original|originally|earliest)\b',query,re.I))
         v=self.encode([self.tokenizer.encode(query[:1000])])[0]
         where=['1']
         args=[]
@@ -136,7 +137,8 @@ class Encoder:
             key=list(TOPICS)[int(weights.argmax())]
             for g in timeline(db,project):
                 if g['key']==key:
-                    for i,item in enumerate(g['items'][:20]):
+                    items=list(reversed(g['items'])) if earliest else g['items']
+                    for i,item in enumerate(items[:20]):
                         topics[item['id']]=(.86 if i==0 and not g['ambiguous'] else .62,key)
         results=[]
         for tid in set(top)|set(exact)|set(topics):
@@ -153,6 +155,8 @@ class Encoder:
                 continue
             if tid in topics:
                 score=max(score,topics[tid][0]+.08*sim)
+                if earliest and topics[tid][0]>.8:
+                    score+=.5
             snippet=memory.window(text,terms,680)
             if end and len(text)>680 and coverage<.5:
                 snippet=('…' if start else '')+text[start:end][:900]+('…' if end<len(text) or end-start>900 else '')

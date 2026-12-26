@@ -41,6 +41,7 @@ async function waitForIndex(){
   await page.waitForFunction(async()=>{const r=await window.recall.call('home');return r.sessions.length===8&&r.vectors>=16&&r.status.phase==='idle'},null,{timeout:45000})
 }
 async function run(){
+  console.log('Starting Recall')
   await launch()
   await screenshot('welcome')
   await click('sources')
@@ -65,6 +66,7 @@ async function run(){
   await page.locator('.chart').waitFor()
   await page.locator('#toast').waitFor({state:'hidden'})
   await screenshot('usage')
+  console.log('Passed onboarding, search, decisions and usage')
   await click('nav','sessions')
   await page.locator('.item').first().click()
   await click('tab','Details')
@@ -89,6 +91,7 @@ async function run(){
   await click('open',claude.sid)
   await page.locator('.reader-top').getByText('Claude Code',{exact:true}).first().waitFor()
   await click('resume')
+  console.log('Starting terminal')
   await click('launch')
   await page.locator('.term-pane').waitFor()
   await page.waitForFunction(()=>{const t=[...terms.values()][0];return t&&Array.from({length:10},(_,i)=>t.x.buffer.active.getLine(i)?.translateToString()).join('').includes('READY')})
@@ -97,17 +100,20 @@ async function run(){
   await click('open',other.sid)
   await page.waitForFunction(id=>detail?.sid===id,other.sid)
   await click('resume')
+  console.log('Starting terminal')
   await click('launch')
   await page.locator('[data-act=split]').waitFor()
   await click('split')
   await page.waitForFunction(()=>document.querySelectorAll('.term-pane:not([hidden])').length===2)
   await page.waitForFunction(()=>[...terms.values()].every(t=>Array.from({length:10},(_,i)=>t.x.buffer.active.getLine(i)?.translateToString()).join('').includes('READY')))
+  console.log('Both terminals ready')
   await click('context')
   await page.fill('#packet','Line one\nLine two')
   await click('insert')
   await page.waitForFunction(()=>{const t=[...terms.values()][0];return Array.from({length:10},(_,i)=>t.x.buffer.active.getLine(i)?.translateToString(true)).join('').includes('Line one Line two')})
   await page.keyboard.press('Enter')
   await page.waitForFunction(()=>{const t=[...terms.values()][0];return Array.from({length:10},(_,i)=>t.x.buffer.active.getLine(i)?.translateToString(true)).join('').includes('GOT Context')})
+  console.log('Stopping terminal')
   await click('end')
   await click('end-now')
   await page.waitForFunction(()=>terms.size===1)
@@ -115,10 +121,14 @@ async function run(){
   await page.keyboard.type('hello')
   await page.keyboard.press('Enter')
   await page.waitForFunction(()=>{const t=[...terms.values()][0];return Array.from({length:10},(_,i)=>t.x.buffer.active.getLine(i)?.translateToString()).join('').includes('GOT hello')})
+  console.log('Stopping terminal')
   await click('end')
   if(await page.locator('[data-act=end-now]').count())await click('end-now')
   await page.locator('.term-pane').waitFor({state:'detached'})
+  console.log('Closing workspace')
   await app.close()
+  console.log('Closed workspace')
+  console.log('Starting Recall')
   await launch()
   await waitForIndex()
   const fresh=await rpc('home')
@@ -129,6 +139,7 @@ async function run(){
   assert.deepEqual(network,[])
   console.log('PASS onboarding, embeddings, project pin, source navigation, decision review, usage, skill handoff, two native PTYs, draft input and restart')
 }
+const watchdog=setTimeout(()=>{console.error('Desktop test stalled');app?.process().kill();process.exit(1)},100000)
 run().catch(async err=>{
   console.error(err)
   if(page&&!page.isClosed()){
@@ -138,5 +149,6 @@ run().catch(async err=>{
   process.exitCode=1
 }).finally(async()=>{
   if(app){try{await app.evaluate(({app})=>app.exit(0))}catch{}}
+  clearTimeout(watchdog)
   fs.rmSync(tmp,{recursive:true,force:true,maxRetries:4,retryDelay:400})
 })

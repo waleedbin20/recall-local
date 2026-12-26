@@ -55,6 +55,7 @@ class LocalMemory(unittest.TestCase):
             matches=self.search(q,project=self.atlas if i>=2 else '')
             self.assertTrue(matches,q)
             self.assertIn(text,matches[0]['body'],q)
+        self.assertIn('SQLite', self.search('What was the first Atlas database?',project=self.atlas)[0]['body'])
         self.assertFalse(self.search('spacecraft on Saturn'))
         self.assertFalse(self.search('What did we decide about Atlas payroll?'))
         self.assertFalse(self.search('forgotten credentials',project=self.boreal))
