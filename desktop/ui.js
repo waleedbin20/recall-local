@@ -155,6 +155,7 @@ let data,
   skillFilter = '',
   skillQuery = '',
   remoteInfo = { running: false, lan: false, url: '', pairUrl: '', token: '', clients: 0 },
+  providerHealth = { antigravity: null, claude: null },
   period = 14,
   archive = false,
   sidebar = true,
@@ -492,6 +493,14 @@ function skillsView() {
 }
 function settings() {
   const rc = remoteInfo || {}
+  const ph = providerHealth || {}
+  const agOk = ph.antigravity?.installed
+  const clOk = ph.claude?.loggedIn
+  const provBlock = `<div class="between sectionbar"><h3>Providers</h3>${B('refreshHealth', I('RefreshCw', 13) + 'Check', 'ctrl mini')}</div>
+ <div class="listbox">
+  <div class="entry"><span class="grow"><b>Antigravity (ACP Live)</b><small>${esc(ph.antigravity?.message || 'Press Check to inspect status.')}</small></span><span class="pill">${agOk ? 'Ready' : 'Check'}</span></div>
+  <div class="entry"><span class="grow"><b>Claude Code (stream-json)</b><small>${esc(ph.claude?.message || 'Press Check to inspect auth status.')}</small></span>${clOk ? '<span class="pill">Signed in</span>' : ph.claude?.installed ? primary('claudeLogin', 'Sign in (/login)') : '<span class="pill">Missing CLI</span>'}</div>
+ </div>`
   const rcBlock = `<div class="between sectionbar"><h3>Remote Control</h3><span class="flex tight">${rc.running ? '<i class="dot"></i><small>Live · ' + fmt(rc.clients || 0) + ' connected</small>' : '<small>Off</small>'}</span></div>
  <div class="listbox decision">
   <p class="desc">Control Claude Code, Antigravity, and Recall sessions from a browser or phone over your local network. Disabled by default; token-protected.</p>
@@ -515,6 +524,7 @@ function settings() {
  </div>`
   return `<h1>Settings</h1><div class="between sectionbar"><h3>Appearance</h3><div class="switch">${B('setTheme:light', 'Light', theme === 'light' ? 'selected' : '')}${B('setTheme:dark', 'Dark', theme === 'dark' ? 'selected' : '')}</div></div>
  ${rcBlock}
+ ${provBlock}
  <div class="between sectionbar"><h3>Local histories</h3>${B('sources', 'Save sources', 'ctrl')}</div>${list(sources())}
  <p class="small block">Turning off a source keeps previous imports.</p>
  <div class="between sectionbar"><h3>Additional sources</h3><div class="flex"><select class="ctrl" id="kind" aria-label="Format">${options(

@@ -227,6 +227,13 @@ function createRemoteServer(handlers) {
       if (pathname === '/api/state' && req.method === 'GET') {
         return sendJson(res, 200, await handlers.getState())
       }
+      if (pathname === '/api/providers' && req.method === 'GET') {
+        const force = urlObj.searchParams.get('refresh') === '1'
+        return sendJson(res, 200, await handlers.getProviders(force))
+      }
+      if (pathname === '/api/approvals' && req.method === 'GET') {
+        return sendJson(res, 200, handlers.getApprovals())
+      }
       if (pathname.startsWith('/api/session/') && req.method === 'GET') {
         const sid = decodeURIComponent(pathname.slice('/api/session/'.length))
         const offset = Math.max(0, Number(urlObj.searchParams.get('offset') || 0) | 0)
@@ -251,8 +258,17 @@ function createRemoteServer(handlers) {
       if (pathname === '/api/launch') {
         return sendJson(res, 200, await handlers.launch(body))
       }
+      if (pathname === '/api/create') {
+        return sendJson(res, 200, await handlers.create(body))
+      }
       if (pathname === '/api/prompt') {
         return sendJson(res, 200, await handlers.prompt(body))
+      }
+      if (pathname === '/api/approval') {
+        return sendJson(res, 200, handlers.approval(body))
+      }
+      if (pathname === '/api/queue/remove') {
+        return sendJson(res, 200, handlers.removeQueued(body))
       }
       if (pathname === '/api/interrupt') {
         return sendJson(res, 200, handlers.interrupt(body))

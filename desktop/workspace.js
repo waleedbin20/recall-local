@@ -438,6 +438,9 @@ async function refresh() {
     try {
       remoteInfo = await call('remoteStatus')
     } catch {}
+    try {
+      providerHealth = await call('providerHealth', { force: false })
+    } catch {}
   }
   if (page === 'skills' && !installedSkills.length) {
     try {

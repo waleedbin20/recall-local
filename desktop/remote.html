@@ -2,66 +2,267 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#f5f5f7" />
   <title>Recall Remote</title>
   <style>
     :root {
-      --canvas: #f4f4f6; --side: #f9f9fb; --surface: #ffffff; --well: #f6f6f9;
-      --line: #e2e2e8; --main: #18181d; --mute: #5a5a68; --accent: #5e4ae3;
-      --green: #16794f; --amber: #9e6412; --red: #b91c1c;
+      --canvas: #f4f4f6;
+      --side: #f9f9fb;
+      --surface: #ffffff;
+      --well: #f2f2f6;
+      --line: #e2e2e8;
+      --main: #18181d;
+      --mute: #5a5a68;
+      --faint: #7a7a88;
+      --accent: #5e4ae3;
+      --accent-soft: #efecfc;
+      --accent-ink: #ffffff;
+      --green: #16794f;
+      --green-soft: #e6f6ee;
+      --amber: #9e6412;
+      --amber-soft: #fef5e5;
+      --red: #b91c1c;
+      --red-soft: #feecec;
+      --user-bg: #efecfc;
+      --user-border: #dcd5fa;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --safe-t: env(safe-area-inset-top, 0px);
+      --safe-b: env(safe-area-inset-bottom, 0px);
     }
     [data-theme="dark"] {
-      --canvas: #111114; --side: #141417; --surface: #19191d; --well: #141417;
-      --line: #303036; --main: #f0f0f3; --mute: #a4a4b0; --accent: #b4a5ff;
-      --green: #6bd5a4; --amber: #ebbb76; --red: #f06e6e;
+      --canvas: #111114;
+      --side: #141417;
+      --surface: #19191d;
+      --well: #222228;
+      --line: #2e2e36;
+      --main: #f0f0f3;
+      --mute: #a4a4b0;
+      --faint: #7e7e8c;
+      --accent: #b4a5ff;
+      --accent-soft: #2a2440;
+      --accent-ink: #1a1430;
+      --green: #6bd5a4;
+      --green-soft: #172d23;
+      --amber: #ebbb76;
+      --amber-soft: #312718;
+      --red: #f06e6e;
+      --red-soft: #331c1c;
+      --user-bg: #29253a;
+      --user-border: #3c345a;
     }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--canvas); color: var(--main); }
-    button, input, select, textarea { font: inherit; color: inherit; }
-    .app { display: grid; grid-template-columns: 310px 1fr; height: 100%; }
-    .side { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-    .top { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; justify-content: space-between; }
-    .top h1 { margin: 0; font-size: 16px; font-weight: 650; }
-    .list { flex: 1; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
-    .item { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 9px 10px; border-radius: 9px; border: 1px solid transparent; background: transparent; cursor: pointer; }
-    .item:hover { background: var(--well); }
-    .item.active { background: var(--surface); border-color: var(--accent); }
-    .row { display: flex; align-items: center; gap: 7px; min-width: 0; }
-    .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .muted { font-size: 12px; color: var(--mute); }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mute); flex: none; }
-    .dot.live { background: var(--green); }
-    .dot.mail { background: var(--amber); }
-    .badge { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--well); border: 1px solid var(--line); color: var(--mute); }
-    .main { display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
-    .tabs { display: flex; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--line); align-items: center; flex-wrap: wrap; }
-    .btn { padding: 6px 11px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-size: 12.5px; font-weight: 500; }
-    .btn:hover { background: var(--well); }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    [data-theme="dark"] .btn.primary { color: #1a1430; }
-    .btn.tab.on { background: var(--well); border-color: var(--accent); color: var(--main); }
-    .btn.danger { color: var(--red); }
-    .body { flex: 1; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-    .msg { padding: 10px 13px; border-radius: 11px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 78ch; }
-    .msg.user { align-self: flex-end; background: var(--well); }
-    .term { background: var(--well); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: 12px/1.45 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; flex: 1; overflow: auto; }
-    .compose { padding: 12px 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; background: var(--side); }
-    .compose textarea { width: 100%; min-height: 54px; max-height: 150px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); resize: vertical; }
-    .search { margin: 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); width: calc(100% - 16px); }
-    .card { max-width: 380px; margin: 14vh auto; padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; gap: 12px; }
-    .card input { padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--well); }
-    .err { color: var(--red); font-size: 12.5px; }
-    .toast { position: fixed; top: 12px; right: 12px; background: var(--main); color: var(--canvas); padding: 8px 13px; border-radius: 8px; font-size: 12.5px; z-index: 9; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden;
+      font: 15px/1.48 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--canvas); color: var(--main);
+    }
+    button, input, select, textarea { font: inherit; color: inherit; border: 0; background: none; }
+    button { cursor: pointer; }
+    .shell {
+      display: grid; grid-template-columns: 340px minmax(0, 1fr);
+      height: 100dvh; width: 100%; max-width: 100vw; overflow: hidden;
+    }
+    .side {
+      display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
+      background: var(--side); border-right: 1px solid var(--line);
+    }
+    .main {
+      display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
+      background: var(--surface);
+    }
+    .topbar {
+      padding: calc(10px + var(--safe-t)) 14px 10px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+      display: flex; align-items: center; gap: 10px; min-height: 56px; flex: none;
+    }
+    .topbar h1 { margin: 0; font-size: 17px; font-weight: 680; letter-spacing: -0.02em; }
+    .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .between { justify-content: space-between; }
+    .grow { flex: 1; min-width: 0; }
+    .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .muted { color: var(--mute); font-size: 12.5px; }
+    .faint { color: var(--faint); font-size: 11.5px; }
+    .btn {
+      min-height: 36px; padding: 0 12px; border-radius: 9px;
+      border: 1px solid var(--line); background: var(--surface);
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      font-size: 13px; font-weight: 550; white-space: nowrap; flex: none;
+    }
+    .btn:active { opacity: 0.78; transform: scale(0.98); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 620; }
+    .btn.ghost { border-color: transparent; background: transparent; color: var(--mute); }
+    .btn.danger { color: var(--red); border-color: var(--red-soft); background: var(--red-soft); }
+    .btn.icon { width: 38px; min-height: 38px; padding: 0; }
+    .btn.lg { min-height: 44px; padding: 0 16px; border-radius: 11px; font-size: 14px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+    .dot.ok { background: var(--green); }
+    .dot.warn { background: var(--amber); }
+    .dot.err { background: var(--red); }
+    .dot.pulse { background: var(--green); box-shadow: 0 0 0 0 rgba(22, 121, 79, 0.5); animation: pulse 1.8s infinite; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(22,121,79,0.45); } 70% { box-shadow: 0 0 0 7px rgba(22,121,79,0); } 100% { box-shadow: 0 0 0 0 rgba(22,121,79,0); } }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 560;
+      background: var(--well); color: var(--mute); border: 1px solid var(--line);
+      white-space: nowrap; flex: none;
+    }
+    .pill.ok { background: var(--green-soft); color: var(--green); border-color: transparent; }
+    .pill.warn { background: var(--amber-soft); color: var(--amber); border-color: transparent; }
+    .pill.err { background: var(--red-soft); color: var(--red); border-color: transparent; }
+    .pill.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    .search-wrap { padding: 10px 12px 6px; flex: none; }
+    .search {
+      width: 100%; min-height: 40px; padding: 0 12px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--surface); font-size: 16px;
+    }
+    .chips {
+      display: flex; gap: 6px; overflow-x: auto; padding: 4px 12px 10px;
+      scrollbar-width: none; flex: none;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      min-height: 32px; padding: 0 12px; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--surface);
+      font-size: 12.5px; font-weight: 540; color: var(--mute); white-space: nowrap; flex: none;
+    }
+    .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .list { flex: 1; overflow-y: auto; padding: 4px 10px calc(16px + var(--safe-b)); -webkit-overflow-scrolling: touch; }
+    .sec-title {
+      font-size: 11px; font-weight: 680; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--faint); padding: 12px 6px 6px;
+    }
+    .card-row {
+      width: 100%; text-align: left; display: flex; align-items: center; gap: 11px;
+      padding: 11px 10px; border-radius: 12px; margin-bottom: 4px;
+      border: 1px solid transparent; background: transparent;
+    }
+    .card-row:hover { background: var(--well); }
+    .card-row.on { background: var(--surface); border-color: var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,0.04); }
+    .badge-ico {
+      width: 34px; height: 34px; border-radius: 10px; flex: none;
+      display: grid; place-items: center; font-size: 12px; font-weight: 700;
+      border: 1px solid var(--line); background: var(--well);
+    }
+    .badge-ico.claude { background: #fdf0eb; color: #c2562d; border-color: #f6d5c8; }
+    .badge-ico.antigravity { background: #eef1ff; color: #3f5ed4; border-color: #d6defc; }
+    .badge-ico.recall { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    [data-theme="dark"] .badge-ico.claude { background: #34241e; color: #f19a72; border-color: #4b3329; }
+    [data-theme="dark"] .badge-ico.antigravity { background: #1e2438; color: #8ea9ff; border-color: #2f3858; }
+    .card-title { font-size: 14px; font-weight: 590; line-height: 1.3; }
+    .health-strip {
+      display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line);
+      background: var(--side); overflow-x: auto; flex: none; scrollbar-width: none;
+    }
+    .seg {
+      display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line);
+      background: var(--surface); overflow-x: auto; flex: none; scrollbar-width: none;
+    }
+    .seg button {
+      min-height: 36px; padding: 0 13px; border-radius: 9px; font-size: 13px;
+      font-weight: 560; color: var(--mute); white-space: nowrap; flex: none;
+    }
+    .seg button.on { background: var(--well); color: var(--main); }
+    .feed {
+      flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column;
+      gap: 12px; -webkit-overflow-scrolling: touch; min-height: 0;
+    }
+    .bubble {
+      padding: 11px 14px; border-radius: 14px; border: 1px solid var(--line);
+      background: var(--surface); max-width: 78ch; overflow-wrap: anywhere;
+    }
+    .bubble.user {
+      align-self: flex-end; background: var(--user-bg); border-color: var(--user-border);
+      border-bottom-right-radius: 4px;
+    }
+    .bubble.agent { align-self: flex-start; border-bottom-left-radius: 4px; width: min(100%, 78ch); }
+    .bubble .meta { font-size: 11.5px; color: var(--faint); margin-bottom: 5px; display: flex; gap: 8px; align-items: center; }
+    .bubble .txt { white-space: pre-wrap; line-height: 1.54; font-size: 14.5px; }
+    .bubble pre {
+      margin: 8px 0; padding: 10px 12px; border-radius: 9px; overflow-x: auto;
+      background: var(--well); border: 1px solid var(--line); font: 12.5px/1.5 var(--mono); white-space: pre;
+    }
+    .bubble code { font: 0.9em var(--mono); background: var(--well); padding: 1px 5px; border-radius: 5px; }
+    .bubble pre code { padding: 0; background: none; }
+    .tool-card {
+      border: 1px solid var(--line); background: var(--well); border-radius: 10px;
+      padding: 8px 11px; font-size: 12.5px; max-width: 78ch;
+    }
+    .tool-card summary { cursor: pointer; font-weight: 560; display: flex; gap: 8px; align-items: center; }
+    .tool-card pre { margin: 6px 0 0; font: 11.5px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mute); }
+    .approval-card {
+      border: 1.5px solid var(--amber); background: var(--amber-soft); border-radius: 12px;
+      padding: 12px 14px; max-width: 78ch; display: flex; flex-direction: column; gap: 8px;
+    }
+    .err-card {
+      border: 1px solid var(--red); background: var(--red-soft); color: var(--red);
+      border-radius: 10px; padding: 10px 12px; font-size: 13px; max-width: 78ch;
+    }
+    .composer {
+      padding: 10px 12px calc(10px + var(--safe-b));
+      border-top: 1px solid var(--line); background: var(--side); flex: none;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .composer textarea {
+      width: 100%; min-height: 44px; max-height: 150px; padding: 10px 12px;
+      border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
+      font-size: 16px; line-height: 1.4; resize: none;
+    }
+    .composer textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+    .queue-row {
+      display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+      border-radius: 9px; background: var(--surface); border: 1px solid var(--line); font-size: 12.5px;
+    }
+    .diff-pre {
+      margin: 0; padding: 12px; border-radius: 10px; background: var(--well);
+      border: 1px solid var(--line); font: 12px/1.5 var(--mono); overflow-x: auto; white-space: pre;
+    }
     .d-add { color: var(--green); } .d-del { color: var(--red); } .d-hunk { color: var(--accent); }
-    dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--main); width: min(500px, 94vw); padding: 16px; }
-    dialog::backdrop { background: rgba(0,0,0,0.4); }
-    dialog select, dialog textarea { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--well); margin: 6px 0 12px; }
-    .back { display: none; }
-    @media (max-width: 760px) {
-      .app { grid-template-columns: 1fr; }
-      .app.detail .side { display: none; }
-      .app:not(.detail) .main { display: none; }
-      .back { display: inline-flex; }
+    .bottom-nav {
+      display: none; border-top: 1px solid var(--line); background: var(--surface);
+      padding: 6px 8px calc(6px + var(--safe-b)); flex: none;
+      justify-content: space-around; align-items: center;
+    }
+    .bottom-nav button {
+      min-height: 44px; flex: 1; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 2px; font-size: 11px; color: var(--mute); border-radius: 10px;
+    }
+    .bottom-nav button.on { color: var(--accent); font-weight: 640; }
+    .pair-card {
+      max-width: 390px; margin: 14vh auto; padding: 24px; border-radius: 16px;
+      background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px;
+    }
+    .pair-card input {
+      min-height: 44px; padding: 0 12px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--well); font-size: 16px;
+    }
+    dialog {
+      border: 1px solid var(--line); border-radius: 16px; padding: 18px;
+      width: min(480px, 94vw); background: var(--surface); color: var(--main);
+    }
+    dialog::backdrop { background: rgba(0,0,0,0.45); backdrop-filter: blur(2px); }
+    dialog select, dialog input[type=text], dialog textarea {
+      width: 100%; min-height: 42px; padding: 9px 11px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--well); font-size: 16px; margin: 6px 0 12px;
+    }
+    .toast {
+      position: fixed; top: calc(12px + var(--safe-t)); left: 50%; transform: translateX(-50%);
+      background: var(--main); color: var(--canvas); padding: 9px 15px; border-radius: 999px;
+      font-size: 13px; font-weight: 560; z-index: 99; box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+    }
+    .back-btn { display: none; }
+    .cursor { display: inline-block; width: 7px; height: 15px; background: var(--accent); margin-left: 3px; vertical-align: -2px; animation: blink 1s steps(2) infinite; }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    @media (max-width: 820px) {
+      .shell { grid-template-columns: minmax(0, 1fr); }
+      .shell.in-detail .side { display: none; }
+      .shell:not(.in-detail) .main { display: none; }
+      .back-btn { display: inline-flex; }
+      .bottom-nav { display: flex; }
+      .list { padding-bottom: 14px; }
     }
   </style>
 </head>
@@ -72,13 +273,62 @@
 'use strict'
 const $ = (id) => document.getElementById(id)
 const esc = (s) => String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-let state = null, sel = '', tab = 'chat', detail = null, termText = '', diff = null, filter = '', theme = localStorage.getItem('rc.theme') || 'light', es = null, authed = true, toastTimer = null
+const stripXml = (s) => {
+  const t = String(s || '')
+  if (!t.includes('<')) return t
+  const m = t.match(/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/)
+  if (m) return m[1].trim()
+  return t.replace(/<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/g, '').trim()
+}
+const shortTime = (iso) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const mins = Math.round((Date.now() - d.getTime()) / 60000)
+  if (mins < 1) return 'now'
+  if (mins < 60) return mins + 'm'
+  const hrs = Math.round(mins / 60)
+  if (hrs < 24) return hrs + 'h'
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+const base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || ''
+const fmtMd = (raw) => {
+  const parts = stripXml(raw).split(/(```[\w-]*\n[\s\S]*?```)/g)
+  return parts.map((p) => {
+    if (p.startsWith('```') && p.endsWith('```')) {
+      const inner = p.slice(3, -3)
+      const nl = inner.indexOf('\n')
+      return `<pre><code>${esc((nl > -1 ? inner.slice(nl + 1) : inner).replace(/\n$/, ''))}</code></pre>`
+    }
+    return esc(p)
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+  }).join('')
+}
+
+let state = null
+let authed = true
+let connected = false
+let view = 'sessions' // sessions | approvals | search
+let sel = ''
+let tab = 'live' // live | diff | inbox | info
+let filter = 'all'
+let q = ''
+let detail = null
+let diff = null
+let searchQuery = ''
+let searchHits = []
+let draft = ''
+let es = null
+let toastTimer = null
+let theme = localStorage.getItem('rc.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
 document.documentElement.dataset.theme = theme
 
 function toast(msg) {
-  let el = document.querySelector('.toast')
-  if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el) }
+  document.querySelector('.toast')?.remove()
+  const el = document.createElement('div')
+  el.className = 'toast'
   el.textContent = msg
+  document.body.appendChild(el)
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => el.remove(), 2600)
 }
@@ -98,178 +348,487 @@ async function api(url, opts = {}) {
 function connectEvents() {
   if (es) es.close()
   es = new EventSource('/api/events')
-  es.addEventListener('term', (e) => {
-    const p = JSON.parse(e.data)
-    if (p.sid === sel && tab === 'term') {
-      termText = (termText + p.text).slice(-40000)
-      const pre = $('termPre')
-      if (pre) { pre.textContent = termText; pre.scrollTop = pre.scrollHeight }
+  es.onopen = () => { connected = true; updateConnDot() }
+  es.onerror = () => { connected = false; updateConnDot() }
+  es.addEventListener('change', () => { refreshState() })
+  es.addEventListener('exit', () => { refreshState() })
+  es.addEventListener('provider', (e) => {
+    const ev = JSON.parse(e.data)
+    if (state) {
+      const s = state.sessions.find((x) => x.sid === ev.sid)
+      if (s) {
+        s.runtime = s.runtime || { active: true, status: 'running', pendingApprovals: 0, queueCount: 0 }
+        if (ev.kind === 'status') {
+          s.runtime.status = ev.status
+          s.runtime.statusDetail = ev.detail || ''
+          s.runtime.active = ev.status !== 'stopped' && ev.status !== 'error'
+          s.running = Boolean(s.ptyLive || s.runtime.active)
+        }
+        if (ev.kind === 'queue') s.runtime.queueCount = (ev.queue || []).length
+      }
+      if (ev.kind === 'approval_request' || ev.kind === 'approval_resolved') {
+        refreshState()
+        return
+      }
+    }
+    if (ev.sid === sel && detail) {
+      detail.runtime = detail.runtime || { status: 'running', queue: [], pendingApprovals: [], events: [], active: true }
+      const rt = detail.runtime
+      if (ev.kind === 'status') {
+        rt.status = ev.status
+        rt.statusDetail = ev.detail || ''
+        rt.active = ev.status !== 'stopped' && ev.status !== 'error'
+      } else if (ev.kind === 'queue') {
+        rt.queue = ev.queue || []
+      } else if (ev.kind === 'usage') {
+        rt.usage = { used: ev.used, size: ev.size }
+      } else if (ev.kind === 'assistant_delta') {
+        const last = rt.events[rt.events.length - 1]
+        if (last && last.kind === 'assistant_delta' && last.messageId === ev.messageId) {
+          last.text = (last.text || '') + ev.text
+        } else {
+          rt.events.push(ev)
+        }
+      } else if (ev.kind === 'thought_delta') {
+        const last = rt.events[rt.events.length - 1]
+        if (last && last.kind === 'thought_delta' && last.messageId === ev.messageId) {
+          last.text = (last.text || '') + ev.text
+        } else {
+          rt.events.push(ev)
+        }
+      } else {
+        rt.events.push(ev)
+      }
+      if (rt.events.length > 220) rt.events.splice(0, rt.events.length - 220)
+      if (tab === 'live') updateFeedOnly()
     }
   })
-  es.addEventListener('change', () => { loadState().catch(() => {}) })
-  es.addEventListener('exit', () => { loadState().catch(() => {}) })
 }
 
-async function loadState() {
-  state = await api('/api/state')
-  authed = true
-  if (sel && state.sessions.some(s => s.sid === sel)) {
-    detail = await api('/api/session/' + encodeURIComponent(sel))
-    if (tab === 'term') termText = (await api('/api/term/' + encodeURIComponent(sel))).text || ''
-    if (tab === 'diff' && detail.folder) diff = await api('/api/diff?folder=' + encodeURIComponent(detail.folder))
+function updateConnDot() {
+  const pill = $('connPill')
+  if (pill) {
+    pill.className = 'pill ' + (connected ? 'ok' : 'warn')
+    pill.innerHTML = `<span class="dot ${connected ? 'ok' : 'warn'}"></span>${connected ? 'Live' : 'Sync…'}`
+  }
+}
+
+async function refreshState() {
+  try {
+    state = await api('/api/state')
+    authed = true
+    if (sel && state.sessions.some((x) => x.sid === sel)) {
+      detail = await api('/api/session/' + encodeURIComponent(sel))
+      if (tab === 'diff' && detail.folder) {
+        diff = await api('/api/diff?folder=' + encodeURIComponent(detail.folder))
+      }
+    }
+    const activeEl = document.activeElement
+    if (activeEl && (activeEl.id === 'draft' || activeEl.id === 'searchBox' || activeEl.id === 'memInput')) {
+      if (tab === 'live') updateFeedOnly()
+      return
+    }
+    render()
+  } catch {}
+}
+
+async function openSession(sid, nextTab = 'live') {
+  sel = sid
+  tab = nextTab
+  diff = null
+  detail = await api('/api/session/' + encodeURIComponent(sid))
+  if (tab === 'diff' && detail.folder) {
+    diff = await api('/api/diff?folder=' + encodeURIComponent(detail.folder))
   }
   render()
+  scrollFeedBottom()
 }
 
-async function selectSession(sid, nextTab) {
-  sel = sid
-  const s = state.sessions.find(x => x.sid === sid)
-  tab = nextTab || (s?.running ? 'term' : 'chat')
-  detail = await api('/api/session/' + encodeURIComponent(sid))
-  if (tab === 'term') termText = (await api('/api/term/' + encodeURIComponent(sid))).text || ''
-  if (tab === 'diff' && detail.folder) diff = await api('/api/diff?folder=' + encodeURIComponent(detail.folder))
-  render()
+function scrollFeedBottom() {
+  requestAnimationFrame(() => {
+    const f = $('feed')
+    if (f) f.scrollTop = f.scrollHeight
+  })
 }
 
-function openHandoff() {
-  if (!state || !sel) return
-  const others = state.sessions.filter(s => s.sid !== sel).sort((a,b) => (b.running?1:0)-(a.running?1:0))
+function buildLiveHtml(cur, d) {
+  const rt = d.runtime
+  const items = []
+  // Historical transcript
+  for (const m of (d.messages || [])) {
+    items.push(`<div class="bubble ${m.role === 'user' ? 'user' : 'agent'}">
+      <div class="meta"><b>${m.role === 'user' ? 'You' : esc(cur.source)}</b><span>${shortTime(m.at)}</span></div>
+      <div class="txt">${fmtMd(m.body)}</div>
+    </div>`)
+  }
+  // Live structured runtime events
+  const events = rt?.events || []
+  const streaming = rt?.status === 'running' || rt?.status === 'starting'
+  const seenAssistantMsgIds = new Set(events.filter((e) => e.kind === 'assistant' && e.messageId).map((e) => e.messageId))
+  for (const ev of events) {
+    if (ev.kind === 'user') {
+      items.push(`<div class="bubble user"><div class="meta"><b>You</b><span>live</span></div><div class="txt">${esc(ev.text)}</div></div>`)
+    } else if (ev.kind === 'assistant_delta' && !seenAssistantMsgIds.has(ev.messageId)) {
+      items.push(`<div class="bubble agent"><div class="meta"><b>${esc(cur.source)}</b><span>streaming</span></div><div class="txt">${fmtMd(ev.text)}${streaming ? '<span class="cursor"></span>' : ''}</div></div>`)
+    } else if (ev.kind === 'assistant') {
+      items.push(`<div class="bubble agent"><div class="meta"><b>${esc(cur.source)}</b><span>${shortTime(ev.ts)}</span></div><div class="txt">${fmtMd(ev.text)}</div></div>`)
+    } else if (ev.kind === 'thought_delta') {
+      items.push(`<details class="tool-card"><summary>💭 Thinking</summary><pre>${esc(ev.text)}</pre></details>`)
+    } else if (ev.kind === 'tool_call') {
+      items.push(`<details class="tool-card"><summary><span class="pill">${esc(ev.status || 'tool')}</span>${esc(ev.title)}</summary>${ev.detail ? `<pre>${esc(ev.detail)}</pre>` : ''}</details>`)
+    } else if (ev.kind === 'error') {
+      items.push(`<div class="err-card"><b>Error:</b> ${esc(ev.message)}</div>`)
+    }
+  }
+  // Pending supervised approvals
+  for (const a of (rt?.pendingApprovals || [])) {
+    items.push(`<div class="approval-card">
+      <div class="row"><b>Approval needed</b><span class="pill warn">${esc(a.kind || 'tool')}</span></div>
+      <div>${esc(a.title)}</div>
+      ${a.detail ? `<div class="muted" style="font-family:var(--mono);font-size:12px">${esc(a.detail)}</div>` : ''}
+      <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:4px">
+        ${(a.options || []).map((o) => `<button class="btn ${o.kind.includes('allow') ? 'primary' : ''}" data-approve="${esc(cur.sid)}:${esc(a.id)}:${esc(o.optionId)}">${esc(o.name)}</button>`).join('')}
+      </div>
+    </div>`)
+  }
+  if (!items.length) {
+    return `<div class="muted" style="padding:20px;text-align:center">No messages yet. Type below to start chatting with <b>${esc(cur.source)}</b>.</div>`
+  }
+  return items.join('')
+}
+
+function updateFeedOnly() {
+  const f = $('feed')
+  const cur = state?.sessions.find((x) => x.sid === sel)
+  if (!f || !cur || !detail) return
+  const atBottom = f.scrollHeight - f.scrollTop - f.clientHeight < 80
+  f.innerHTML = buildLiveHtml(cur, detail)
+  wireApprovalButtons()
+  const stPill = $('statusPill')
+  if (stPill) {
+    const rt = detail.runtime
+    const label = rt?.status === 'running' ? 'Working…' : rt?.status === 'starting' ? 'Starting…' : rt?.status === 'waiting_approval' ? 'Needs approval' : rt?.status === 'error' ? 'Error' : cur.running ? 'Ready' : 'Stopped'
+    const cls = rt?.status === 'waiting_approval' ? 'warn' : rt?.status === 'error' ? 'err' : cur.running ? 'ok' : ''
+    stPill.className = 'pill ' + cls
+    stPill.innerHTML = `<span class="dot ${cls === 'ok' ? 'pulse' : cls}"></span>${esc(label)}`
+  }
+  if (atBottom) f.scrollTop = f.scrollHeight
+}
+
+function openNewModal() {
+  const pins = state?.pins || []
   const dlg = $('dlg')
-  dlg.innerHTML = `<h3 style="margin:0 0 8px">Send message to another session</h3>
-    <label class="muted">Target session</label>
-    <select id="hoTarget">${others.map(o => `<option value="${esc(o.sid)}">${o.running?'● ':''}${esc(o.source)} · ${esc(o.title)}</option>`).join('')}</select>
-    <label class="muted">Message</label>
-    <textarea id="hoBody" rows="5" placeholder="Write handoff or instruction…">${esc(($('draft')?.value)||'')}</textarea>
+  dlg.innerHTML = `<h3 style="margin:0 0 10px">New Session</h3>
+    <label class="muted">Agent</label>
+    <select id="newSrc">
+      <option value="antigravity">Antigravity (ACP Live)</option>
+      <option value="claude">Claude Code (stream-json)</option>
+    </select>
+    <label class="muted">Project folder (optional)</label>
+    <select id="newFolder">
+      ${pins.map((p) => `<option value="${esc(p)}">${esc(base(p))} (${esc(p)})</option>`).join('')}
+      <option value="">Default home folder</option>
+    </select>
+    <label class="muted">Title (optional)</label>
+    <input type="text" id="newTitle" placeholder="e.g. Fix checkout flow" />
+    <label class="row" style="gap:8px;margin-bottom:14px;cursor:pointer">
+      <input type="checkbox" id="newWt" style="width:18px;height:18px" />
+      <span>Isolate in Git worktree</span>
+    </label>
     <div class="row" style="justify-content:flex-end;gap:8px">
-      <button class="btn" onclick="dlg.close()">Cancel</button>
+      <button class="btn" id="dlgCancel">Cancel</button>
+      <button class="btn primary lg" id="dlgCreate">Start session</button>
+    </div>`
+  dlg.showModal()
+  $('dlgCancel').onclick = () => dlg.close()
+  $('dlgCreate').onclick = async () => {
+    try {
+      const r = await api('/api/create', {
+        method: 'POST',
+        body: JSON.stringify({
+          source: $('newSrc').value,
+          folder: $('newFolder').value,
+          title: $('newTitle').value,
+          worktree: $('newWt').checked,
+        }),
+      })
+      dlg.close()
+      toast('Session started')
+      await refreshState()
+      await openSession(r.sid, 'live')
+    } catch (e) { toast(e.message) }
+  }
+}
+
+function openHandoffModal() {
+  if (!state || !sel) return
+  const others = state.sessions
+    .filter((s) => s.sid !== sel)
+    .sort((a, b) => (b.running ? 1 : 0) - (a.running ? 1 : 0))
+  const dlg = $('dlg')
+  dlg.innerHTML = `<h3 style="margin:0 0 10px">Hand off to another session</h3>
+    <label class="muted">Target session</label>
+    <select id="hoTarget">${others.slice(0, 80).map((o) => `<option value="${esc(o.sid)}">${o.running ? '● ' : ''}${esc(o.source)} · ${esc(stripXml(o.title).slice(0, 56))}</option>`).join('')}</select>
+    <label class="muted">Message</label>
+    <textarea id="hoBody" rows="4" placeholder="Write handoff or instruction…">${esc(draft)}</textarea>
+    <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="dlgCancel">Cancel</button>
       <button class="btn" id="hoInbox">To inbox</button>
       <button class="btn primary" id="hoDirect">Send directly</button>
     </div>`
   dlg.showModal()
-  $('hoInbox').onclick = () => doHandoff(false)
-  $('hoDirect').onclick = () => doHandoff(true)
+  $('dlgCancel').onclick = () => dlg.close()
+  const submit = async (direct) => {
+    const body = $('hoBody').value.trim()
+    if (!body) return toast('Enter a message first')
+    try {
+      await api('/api/handoff', { method: 'POST', body: JSON.stringify({ sid: sel, target: $('hoTarget').value, body, direct }) })
+      dlg.close()
+      draft = ''
+      toast(direct ? 'Sent directly to target session' : 'Delivered to inbox')
+      await refreshState()
+    } catch (e) { toast(e.message) }
+  }
+  $('hoInbox').onclick = () => submit(false)
+  $('hoDirect').onclick = () => submit(true)
 }
 
-async function doHandoff(direct) {
-  const target = $('hoTarget').value, body = $('hoBody').value.trim()
-  if (!body) return toast('Enter a message first')
-  try {
-    await api('/api/handoff', { method: 'POST', body: JSON.stringify({ sid: sel, target, body, direct }) })
-    $('dlg').close()
-    toast(direct ? 'Sent directly to target session' : 'Delivered to inbox')
-    await loadState()
-  } catch (e) { toast(e.message) }
+function wireApprovalButtons() {
+  document.querySelectorAll('[data-approve]').forEach((btn) => {
+    btn.onclick = async () => {
+      const [sid, id, optionId] = btn.dataset.approve.split(':')
+      try {
+        await api('/api/approval', { method: 'POST', body: JSON.stringify({ sid, id, optionId }) })
+        toast('Sent response')
+        await refreshState()
+      } catch (e) { toast(e.message) }
+    }
+  })
+}
+
+function renderSessionCard(s) {
+  const rt = s.runtime
+  const needs = rt?.pendingApprovals || 0
+  const statusBadge = needs
+    ? `<span class="pill warn">${needs} approval</span>`
+    : rt?.status === 'running'
+      ? `<span class="pill ok"><span class="dot pulse"></span>Working</span>`
+      : s.running
+        ? `<span class="pill ok">Live</span>`
+        : s.unread
+          ? `<span class="pill accent">${s.unread} mail</span>`
+          : `<span class="faint">${shortTime(s.at)}</span>`
+  const icoLabel = s.source === 'claude' ? 'CL' : s.source === 'antigravity' ? 'AG' : s.source === 'codex' ? 'CX' : 'RC'
+  return `<button class="card-row ${s.sid === sel ? 'on' : ''}" data-sid="${esc(s.sid)}">
+    <div class="badge-ico ${esc(s.source)}">${icoLabel}</div>
+    <div class="grow">
+      <div class="card-title trunc">${esc(stripXml(s.title))}</div>
+      <div class="muted trunc">${esc(s.source)}${s.project ? ' · ' + esc(base(s.project)) : ''}</div>
+    </div>
+    ${statusBadge}
+  </button>`
+}
+
+function renderSideContent() {
+  if (view === 'approvals') {
+    const apps = state.approvals || []
+    if (!apps.length) return `<div class="list"><div class="muted" style="padding:24px;text-align:center">No pending approvals. You're all caught up.</div></div>`
+    return `<div class="list">${apps.map((a) => `<div class="approval-card" style="margin-bottom:10px">
+      <div class="row between"><b>${esc(a.source)} · ${esc(a.title)}</b><span class="pill warn">${esc(a.kind || 'tool')}</span></div>
+      <div>${esc(a.toolTitle)}</div>
+      ${a.detail ? `<div class="muted" style="font-family:var(--mono);font-size:12px">${esc(a.detail)}</div>` : ''}
+      <div class="row" style="gap:8px;flex-wrap:wrap">${(a.options || []).map((o) => `<button class="btn ${o.kind.includes('allow') ? 'primary' : ''}" data-approve="${esc(a.sid)}:${esc(a.id)}:${esc(o.optionId)}">${esc(o.name)}</button>`).join('')}</div>
+    </div>`).join('')}</div>`
+  }
+  if (view === 'search') {
+    return `<div class="search-wrap"><form id="memForm" class="row"><input class="search grow" id="memInput" placeholder="Search all past decisions & turns…" value="${esc(searchQuery)}" /><button class="btn primary" type="submit">Go</button></form></div>
+      <div class="list">${searchHits.length ? searchHits.map((h) => `<button class="card-row" data-sid="${esc(h.sid)}"><div class="badge-ico ${esc(h.source)}">${h.source === 'claude' ? 'CL' : 'AG'}</div><div class="grow"><div class="faint">${esc(h.source)} · ${esc(base(h.project))} · ${shortTime(h.at)}</div><div class="muted" style="color:var(--main);margin-top:2px">${esc((h.body || '').slice(0, 160))}</div></div></button>`).join('') : `<div class="muted" style="padding:24px;text-align:center">Semantic search across all Claude Code & Antigravity sessions.</div>`}</div>`
+  }
+  const term = q.trim().toLowerCase()
+  const filtered = state.sessions.filter((s) => {
+    if (filter === 'live' && !s.running) return false
+    if (filter === 'approvals' && !(s.runtime?.pendingApprovals)) return false
+    if (filter === 'pinned' && !state.pins.includes(s.project)) return false
+    if (filter === 'claude' && s.source !== 'claude') return false
+    if (filter === 'antigravity' && s.source !== 'antigravity') return false
+    if (filter === 'mail' && !s.unread) return false
+    if (term && !(stripXml(s.title) + ' ' + s.source + ' ' + s.project).toLowerCase().includes(term)) return false
+    return true
+  })
+  const liveNow = filtered.filter((s) => s.running)
+  const rest = filtered.filter((s) => !s.running).slice(0, 120)
+  return `<div class="search-wrap"><input class="search" id="searchBox" placeholder="Search sessions or projects…" value="${esc(q)}" /></div>
+    <div class="chips">${[
+      ['all', 'All'], ['live', 'Live'], ['approvals', 'Approvals'], ['pinned', 'Pinned'],
+      ['claude', 'Claude'], ['antigravity', 'Antigravity'], ['mail', 'Mail'],
+    ].map(([k, t]) => `<button class="chip ${filter === k ? 'on' : ''}" data-filter="${k}">${t}</button>`).join('')}</div>
+    <div class="list">
+      ${liveNow.length ? `<div class="sec-title">Live now (${liveNow.length})</div>${liveNow.map(renderSessionCard).join('')}` : ''}
+      <div class="sec-title">Sessions (${rest.length})</div>
+      ${rest.length ? rest.map(renderSessionCard).join('') : `<div class="muted" style="padding:20px;text-align:center">No matching sessions.</div>`}
+    </div>`
 }
 
 function render() {
   const root = $('root')
   if (!authed) {
-    root.innerHTML = `<form class="card" id="pairForm">
+    root.innerHTML = `<form class="pair-card" id="pairForm">
       <h2 style="margin:0">Recall Remote</h2>
-      <div class="muted">Enter the pairing token from Recall Desktop → Settings → Remote Control.</div>
+      <div class="muted">Enter the pairing token from Recall Desktop → Settings → Remote Control, or scan the QR code.</div>
       <input id="tok" type="password" placeholder="Pairing token" autocomplete="off" required />
-      <div class="err" id="pairErr"></div>
-      <button class="btn primary" type="submit">Connect</button>
+      <div class="muted" style="color:var(--red)" id="pairErr"></div>
+      <button class="btn primary lg" type="submit">Connect</button>
     </form>`
     $('pairForm').onsubmit = async (e) => {
       e.preventDefault()
       try {
         await api('/api/pair', { method: 'POST', body: JSON.stringify({ token: $('tok').value.trim() }) })
         connectEvents()
-        await loadState()
+        await refreshState()
       } catch (err) { $('pairErr').textContent = err.message }
     }
     return
   }
-  if (!state) { root.innerHTML = '<div class="card">Connecting to Recall…</div>'; return }
-  const q = filter.trim().toLowerCase()
-  const list = state.sessions.filter(s => !q || (s.title + ' ' + s.source + ' ' + s.project).toLowerCase().includes(q))
-  const cur = state.sessions.find(s => s.sid === sel)
-  let bodyHTML = '<div class="muted">Select a Claude Code, Antigravity, or Recall session to control it remotely.</div>'
+  if (!state) { root.innerHTML = `<div class="pair-card">Connecting to Recall…</div>`; return }
+  const ph = state.providers || {}
+  const appCount = (state.approvals || []).length
+  const cur = state.sessions.find((x) => x.sid === sel)
+  const rt = detail?.runtime
+  const stLabel = rt?.status === 'running' ? 'Working…' : rt?.status === 'starting' ? 'Starting…' : rt?.status === 'waiting_approval' ? 'Needs approval' : rt?.status === 'error' ? 'Error' : cur?.running ? 'Ready' : 'Stopped'
+  const stCls = rt?.status === 'waiting_approval' ? 'warn' : rt?.status === 'error' ? 'err' : cur?.running ? 'ok' : ''
+  let tabBody = ''
   if (cur && detail) {
-    if (tab === 'term') {
-      bodyHTML = `<pre class="term" id="termPre">${esc(termText || 'No live output yet.')}</pre>`
-    } else if (tab === 'diff') {
-      const files = diff?.files?.map(f => `<div class="muted">${esc(f.status)} ${esc(f.path)}</div>`).join('') || '<div class="muted">Clean working tree.</div>'
-      const d = (diff?.diff || '').split('\n').map(l => {
+    if (tab === 'live') tabBody = buildLiveHtml(cur, detail)
+    else if (tab === 'diff') {
+      const files = (diff?.files || []).map((f) => `<div class="muted" style="font-family:var(--mono)">${esc(f.status)} ${esc(f.path)}</div>`).join('') || '<div class="muted">Working tree clean.</div>'
+      const dl = (diff?.diff || '').split('\n').map((l) => {
         const c = l.startsWith('+') && !l.startsWith('+++') ? 'd-add' : l.startsWith('-') && !l.startsWith('---') ? 'd-del' : l.startsWith('@@') ? 'd-hunk' : ''
         return c ? `<span class="${c}">${esc(l)}</span>` : esc(l)
       }).join('\n')
-      bodyHTML = `<div class="row"><span class="badge">${esc(diff?.branch || 'HEAD')}</span><span class="muted">${diff?.files?.length || 0} changed</span></div><div>${files}</div>${d ? `<pre class="term">${d}</pre>` : ''}`
+      tabBody = `<div class="row"><span class="pill accent">${esc(diff?.branch || 'HEAD')}</span><span class="muted">${diff?.files?.length || 0} changed</span></div>${files}${dl ? `<pre class="diff-pre">${dl}</pre>` : ''}`
     } else if (tab === 'inbox') {
-      bodyHTML = detail.mail.length ? detail.mail.map(m => `<div class="msg"><div class="row"><b class="grow">From ${esc(m.sender_name || m.sender)}</b><span class="muted">${esc((m.at||'').slice(0,16).replace('T',' '))}</span></div><div style="margin:6px 0">${esc(m.body)}</div><div class="row" style="gap:6px">${cur.running ? `<button class="btn primary" data-send-mail="${m.id}">Send to session</button>` : ''}<button class="btn" data-seen-mail="${m.id}">${m.seen?'Reviewed':'Mark seen'}</button></div></div>`).join('') : '<div class="muted">No handoffs yet.</div>'
+      tabBody = (detail.mail || []).length
+        ? detail.mail.map((m) => `<div class="bubble agent" style="width:100%"><div class="meta"><b>From ${esc(m.sender_name || m.sender)}</b><span>${shortTime(m.at)}</span></div><div class="txt">${fmtMd(m.body)}</div><div class="row" style="margin-top:8px;gap:8px"><button class="btn primary" data-send-mail="${m.id}">Send to session</button><button class="btn" data-seen-mail="${m.id}">${m.seen ? 'Seen' : 'Mark seen'}</button></div></div>`).join('')
+        : '<div class="muted" style="padding:20px;text-align:center">No handoffs yet.</div>'
     } else {
-      bodyHTML = detail.messages.map(m => `<div class="msg ${m.role==='user'?'user':''}"><div class="muted" style="margin-bottom:4px">${m.role==='user'?'You':esc(cur.source)} · ${esc((m.at||'').slice(0,16).replace('T',' '))}</div>${esc(m.body)}</div>`).join('') || '<div class="muted">No indexed messages yet.</div>'
+      tabBody = `<div class="bubble agent" style="width:100%">
+        <div class="muted">Project</div><div><b>${esc(cur.project || 'Unassigned')}</b></div>
+        <div class="muted" style="margin-top:8px">Folder</div><div style="font-family:var(--mono);font-size:12.5px">${esc(detail.folder || '—')}</div>
+        <div class="muted" style="margin-top:8px">Model</div><div>${esc(rt?.model || cur.model || '—')}</div>
+        <div class="muted" style="margin-top:8px">Runtime</div><div>${esc(rt?.mode || 'indexed')}</div>
+        <div class="muted" style="margin-top:8px">Session ID</div><div style="font-family:var(--mono);font-size:12px">${esc(cur.sid)}</div>
+      </div>`
     }
   }
-  root.innerHTML = `<div class="app ${sel?'detail':''}">
+  root.innerHTML = `<div class="shell ${sel ? 'in-detail' : ''}">
     <aside class="side">
-      <div class="top"><h1>Recall Remote</h1><div class="row"><button class="btn" id="themeBtn">${theme==='dark'?'Light':'Dark'}</button><button class="btn" id="syncBtn">Sync</button></div></div>
-      <input class="search" id="searchBox" placeholder="Filter sessions…" value="${esc(filter)}" />
-      <div class="list">${list.slice(0,150).map(s => `<button class="item ${s.sid===sel?'active':''}" data-sid="${esc(s.sid)}">
-        <div class="row"><span class="dot ${s.unread?'mail':s.running?'live':''}"></span><b class="grow">${esc(s.title)}</b></div>
-        <div class="row muted"><span class="grow">${esc(s.source)}${s.project?' · '+esc(s.project.split(/[\\/]/).pop()):''}</span>${s.running?'<span class="badge">Live</span>':''}${s.unread?`<span class="badge">${s.unread} mail</span>`:''}</div>
-      </button>`).join('')}</div>
+      <div class="topbar between">
+        <div class="row"><h1>Recall</h1><span id="connPill" class="pill ${connected ? 'ok' : 'warn'}"><span class="dot ${connected ? 'ok' : 'warn'}"></span>${connected ? 'Live' : 'Sync…'}</span></div>
+        <div class="row">
+          <button class="btn icon ghost" id="themeBtn" aria-label="Toggle theme">${theme === 'dark' ? '☀' : '☾'}</button>
+          <button class="btn icon ghost" id="syncBtn" aria-label="Sync">↻</button>
+          <button class="btn primary" id="newBtn">+ New</button>
+        </div>
+      </div>
+      <div class="health-strip">
+        <span class="pill ${ph.antigravity?.installed ? 'ok' : 'warn'}"><span class="dot ${ph.antigravity?.installed ? 'ok' : 'warn'}"></span>Antigravity ${ph.antigravity?.installed ? 'ready' : 'missing'}</span>
+        <span class="pill ${ph.claude?.loggedIn ? 'ok' : 'warn'}"><span class="dot ${ph.claude?.loggedIn ? 'ok' : 'warn'}"></span>Claude ${ph.claude?.loggedIn ? 'ready' : (ph.claude?.installed ? 'sign-in needed' : 'missing')}</span>
+      </div>
+      ${renderSideContent()}
+      <nav class="bottom-nav">
+        <button class="${view === 'sessions' ? 'on' : ''}" data-view="sessions"><span>Sessions</span></button>
+        <button class="${view === 'approvals' ? 'on' : ''}" data-view="approvals"><span>Approvals${appCount ? ' (' + appCount + ')' : ''}</span></button>
+        <button class="${view === 'search' ? 'on' : ''}" data-view="search"><span>Memory</span></button>
+        <button id="mobNewBtn"><span>+ New</span></button>
+      </nav>
     </aside>
     <main class="main">
-      ${cur ? `<div class="top">
-        <div class="row grow"><button class="btn back" id="backBtn">←</button><div class="grow"><b>${esc(cur.title)}</b><div class="muted">${esc(cur.source)} · ${cur.running?'Running':'Stopped'}</div></div></div>
-        <div class="row">${cur.running ? `<button class="btn" id="intBtn">Interrupt</button><button class="btn danger" id="stopBtn">Stop</button>` : `<button class="btn primary" id="startBtn">${cur.native?'Resume':'Start'}</button>`}</div>
+      ${cur ? `<div class="topbar between">
+        <div class="row grow">
+          <button class="btn icon ghost back-btn" id="backBtn" aria-label="Back">←</button>
+          <div class="grow">
+            <div class="card-title trunc">${esc(stripXml(cur.title))}</div>
+            <div class="row" style="gap:6px;margin-top:2px"><span class="faint">${esc(cur.source)}</span><span id="statusPill" class="pill ${stCls}"><span class="dot ${stCls === 'ok' ? 'pulse' : stCls}"></span>${esc(stLabel)}</span></div>
+          </div>
+        </div>
+        <div class="row">
+          ${cur.running ? `<button class="btn" id="intBtn">Stop</button>` : `<button class="btn primary" id="startBtn">Start</button>`}
+        </div>
       </div>
-      <div class="tabs">
-        ${['chat','term','diff','inbox'].map(t => `<button class="btn tab ${tab===t?'on':''}" data-tab="${t}">${t[0].toUpperCase()+t.slice(1)}${t==='inbox'&&cur.unread?' ('+cur.unread+')':''}</button>`).join('')}
+      <div class="seg">
+        ${['live', 'diff', 'inbox', 'info'].map((t) => `<button class="${tab === t ? 'on' : ''}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}${t === 'inbox' && cur.unread ? ' (' + cur.unread + ')' : ''}</button>`).join('')}
         <span class="grow"></span>
         <button class="btn" id="hoBtn">Hand off →</button>
-      </div>` : '<div class="top"><span class="muted">Recall Remote Control</span></div>'}
-      <div class="body" id="body">${bodyHTML}</div>
-      ${cur ? `<div class="compose">
-        <textarea id="draft" placeholder="${cur.running?'Send prompt to '+cur.source+'…':'Resume session or draft a handoff…'}"></textarea>
-        <div class="row" style="justify-content:flex-end;gap:8px">
-          <button class="btn" id="hoBtn2">Send to other session</button>
-          <button class="btn primary" id="sendBtn">${cur.running?'Send':'Resume & Send'}</button>
+      </div>
+      <div class="feed" id="feed">${tabBody}</div>
+      <div class="composer">
+        ${(rt?.queue || []).map((txt, i) => `<div class="queue-row"><span class="pill">#${i + 1}</span><span class="grow trunc">${esc(txt)}</span><button class="btn icon ghost" style="width:28px;min-height:28px" data-rmq="${i}">×</button></div>`).join('')}
+        <textarea id="draft" rows="1" placeholder="${cur.running ? 'Message ' + cur.source + '…' : 'Start & message ' + cur.source + '…'}">${esc(draft)}</textarea>
+        <div class="row between">
+          <button class="btn" id="hoBtn2">Send to other IDE</button>
+          <button class="btn primary lg" id="sendBtn">${rt?.status === 'running' ? 'Queue' : 'Send'}</button>
         </div>
-      </div>` : ''}
+      </div>` : `<div class="feed" style="justify-content:center;align-items:center"><div class="muted">Select a Claude Code or Antigravity session to control it in real time.</div></div>`}
     </main>
   </div>`
-  $('themeBtn').onclick = () => { theme = theme==='dark'?'light':'dark'; document.documentElement.dataset.theme = theme; localStorage.setItem('rc.theme', theme); render() }
-  $('syncBtn').onclick = async () => { try { await api('/api/sync', { method: 'POST' }); toast('Sync started'); setTimeout(loadState, 1500) } catch (e) { toast(e.message) } }
-  $('searchBox').oninput = (e) => { filter = e.target.value; render(); const el=$('searchBox'); el.focus(); el.setSelectionRange(filter.length,filter.length) }
-  document.querySelectorAll('[data-sid]').forEach(b => b.onclick = () => selectSession(b.dataset.sid))
-  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => selectSession(sel, b.dataset.tab))
+
+  $('themeBtn').onclick = () => { theme = theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = theme; localStorage.setItem('rc.theme', theme); render() }
+  $('syncBtn').onclick = async () => { try { await api('/api/sync', { method: 'POST' }); toast('Syncing…'); setTimeout(refreshState, 1200) } catch (e) { toast(e.message) } }
+  $('newBtn').onclick = openNewModal
+  if ($('mobNewBtn')) $('mobNewBtn').onclick = openNewModal
+  document.querySelectorAll('[data-view]').forEach((b) => b.onclick = () => { view = b.dataset.view; render() })
+  document.querySelectorAll('[data-filter]').forEach((b) => b.onclick = () => { filter = b.dataset.filter; render() })
+  document.querySelectorAll('[data-sid]').forEach((b) => b.onclick = () => openSession(b.dataset.sid))
+  document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => openSession(sel, b.dataset.tab))
+  if ($('searchBox')) $('searchBox').oninput = (e) => { q = e.target.value; render(); const el = $('searchBox'); el.focus(); el.setSelectionRange(q.length, q.length) }
+  if ($('memForm')) $('memForm').onsubmit = async (e) => {
+    e.preventDefault()
+    searchQuery = $('memInput').value.trim()
+    if (!searchQuery) return
+    try { searchHits = await api('/api/search?q=' + encodeURIComponent(searchQuery)); render() } catch (err) { toast(err.message) }
+  }
   if ($('backBtn')) $('backBtn').onclick = () => { sel = ''; render() }
-  if ($('hoBtn')) $('hoBtn').onclick = openHandoff
-  if ($('hoBtn2')) $('hoBtn2').onclick = openHandoff
-  if ($('startBtn')) $('startBtn').onclick = async () => { try { await api('/api/launch', { method: 'POST', body: JSON.stringify({ sid: sel }) }); toast('Session started'); await selectSession(sel, 'term') } catch (e) { toast(e.message) } }
-  if ($('intBtn')) $('intBtn').onclick = async () => { try { await api('/api/interrupt', { method: 'POST', body: JSON.stringify({ sid: sel }) }); toast('Sent Ctrl+C') } catch (e) { toast(e.message) } }
-  if ($('stopBtn')) $('stopBtn').onclick = async () => { if (!confirm('Stop this session?')) return; try { await api('/api/stop', { method: 'POST', body: JSON.stringify({ sid: sel }) }); toast('Stopped'); await loadState() } catch (e) { toast(e.message) } }
+  if ($('hoBtn')) $('hoBtn').onclick = openHandoffModal
+  if ($('hoBtn2')) $('hoBtn2').onclick = openHandoffModal
+  if ($('startBtn')) $('startBtn').onclick = async () => { try { await api('/api/launch', { method: 'POST', body: JSON.stringify({ sid: sel }) }); toast('Starting ' + cur.source + '…'); await openSession(sel, 'live') } catch (e) { toast(e.message) } }
+  if ($('intBtn')) $('intBtn').onclick = async () => { try { await api('/api/interrupt', { method: 'POST', body: JSON.stringify({ sid: sel }) }); toast('Interrupt sent') } catch (e) { toast(e.message) } }
+  if ($('draft')) {
+    const ta = $('draft')
+    const grow = () => { ta.style.height = '44px'; ta.style.height = Math.min(150, ta.scrollHeight) + 'px' }
+    grow()
+    ta.oninput = () => { draft = ta.value; grow() }
+    ta.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); $('sendBtn').click() } }
+  }
   if ($('sendBtn')) $('sendBtn').onclick = async () => {
-    const text = $('draft').value.trim()
+    const text = draft.trim()
     if (!text) return toast('Enter a message first')
     try {
-      if (!cur.running) await api('/api/launch', { method: 'POST', body: JSON.stringify({ sid: sel }) })
-      await api('/api/prompt', { method: 'POST', body: JSON.stringify({ sid: sel, text }) })
-      $('draft').value = ''
-      toast('Sent to ' + cur.source)
-      await selectSession(sel, 'term')
+      const res = await api('/api/prompt', { method: 'POST', body: JSON.stringify({ sid: sel, text, queueIfBusy: true }) })
+      draft = ''
+      toast(res.queued ? 'Queued (#' + res.position + ')' : 'Sent to ' + cur.source)
+      await openSession(sel, 'live')
     } catch (e) { toast(e.message) }
   }
-  document.querySelectorAll('[data-send-mail]').forEach(b => b.onclick = async () => {
-    const m = detail.mail.find(x => String(x.id) === b.dataset.sendMail)
+  document.querySelectorAll('[data-rmq]').forEach((b) => b.onclick = async () => {
+    try { await api('/api/queue/remove', { method: 'POST', body: JSON.stringify({ sid: sel, index: Number(b.dataset.rmq) }) }); await refreshState() } catch (e) { toast(e.message) }
+  })
+  document.querySelectorAll('[data-send-mail]').forEach((b) => b.onclick = async () => {
+    const m = (detail.mail || []).find((x) => String(x.id) === b.dataset.sendMail)
     if (!m) return
     try {
       await api('/api/seen', { method: 'POST', body: JSON.stringify({ sid: sel, id: m.id }) })
       await api('/api/prompt', { method: 'POST', body: JSON.stringify({ sid: sel, text: m.body }) })
-      toast('Sent mail to session')
-      await selectSession(sel, 'term')
+      toast('Sent to ' + cur.source)
+      await openSession(sel, 'live')
     } catch (e) { toast(e.message) }
   })
-  document.querySelectorAll('[data-seen-mail]').forEach(b => b.onclick = async () => {
-    try { await api('/api/seen', { method: 'POST', body: JSON.stringify({ sid: sel, id: Number(b.dataset.seenMail) }) }); await loadState() } catch (e) { toast(e.message) }
+  document.querySelectorAll('[data-seen-mail]').forEach((b) => b.onclick = async () => {
+    try { await api('/api/seen', { method: 'POST', body: JSON.stringify({ sid: sel, id: Number(b.dataset.seenMail) }) }); await refreshState() } catch (e) { toast(e.message) }
   })
-  const pre = $('termPre'); if (pre) pre.scrollTop = pre.scrollHeight
+  wireApprovalButtons()
 }
 
-loadState().then(connectEvents).catch(() => {})
+refreshState().then(() => { if (authed) connectEvents() }).catch(() => {})
 </script>
 </body>
 </html>

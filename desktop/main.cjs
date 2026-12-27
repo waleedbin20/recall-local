@@ -7,6 +7,7 @@ const readline = require('node:readline')
 const { randomUUID } = require('node:crypto')
 const { pathToFileURL } = require('node:url')
 const { createRemoteServer } = require('./remote.cjs')
+const { createProviderManager } = require('./providers.cjs')
 const QRCode = require('qrcode')
 async function withQr(st) {
   if (!st?.running || !st.pairUrl) return { ...st, qrSvg: '' }
@@ -51,6 +52,16 @@ const jobs = new Map(),
   termBySid = new Map(),
   termBuffers = new Map()
 let remote = null
+let providers = null
+let syncDebounce = null
+function scheduleSync() {
+  if (closing || syncDebounce) return
+  syncDebounce = setTimeout(() => {
+    syncDebounce = null
+    if (!closing) call('sync').catch(() => {})
+  }, 1500)
+  syncDebounce.unref?.()
+}
 function stripAnsi(s) {
   return String(s || '').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r/g, '')
 }
@@ -91,18 +102,27 @@ async function sendPromptToKey(key, textRaw) {
 async function relayHandoff({ sid, target, body, direct = false, startIfStopped = false }) {
   const mid = await call('handoff', { sid, target, body })
   if (direct) {
-    let live = liveTermForSid(target)
-    if (!live && startIfStopped) {
-      const launched = await openTerm({ sid: target })
-      if (launched) {
-        emit('term:started', launched)
-        await new Promise((r) => setTimeout(r, 900))
-        live = liveTermForSid(target)
+    const live = liveTermForSid(target)
+    if (live) {
+      await call('seen', { sid: target, id: Number(mid) })
+      await sendPromptToKey(live.key, body)
+    } else {
+      const rec = await call('session', { sid: target })
+      if (rec && (rec.source === 'claude' || rec.source === 'antigravity') && (startIfStopped || providers.getSnapshot(target)?.active)) {
+        await call('seen', { sid: target, id: Number(mid) })
+        await providers.send({
+          sid: target,
+          text: body,
+          source: rec.source,
+          cwd: rec.folder,
+          native: rec.native,
+          origin: rec.origin,
+          title: rec.label || rec.title,
+        })
+      } else {
+        throw Error('Target session is not running. Message saved in its inbox.')
       }
     }
-    if (!live) throw Error('Target session is not running. Message saved in its inbox.')
-    await call('seen', { sid: target, id: Number(mid) })
-    await sendPromptToKey(live.key, body)
   }
   remote?.broadcast('change', { sid, target, mid })
   return { id: mid, deliveredDirect: Boolean(direct) }
@@ -320,6 +340,62 @@ ipcMain.handle('rpc', async (event, method, a = {}) => {
   if (method === 'remoteStart') return withQr(await remote.start(a))
   if (method === 'remoteStop') return withQr(await remote.stop())
   if (method === 'remoteRotate') return withQr(remote.rotateToken())
+  if (method === 'providerHealth') return providers.probeHealth(Boolean(a.force))
+  if (method === 'providerList') return providers.listActive()
+  if (method === 'providerSnapshot') return providers.getSnapshot(a.sid)
+  if (method === 'providerStart') {
+    const rec = await call('session', { sid: a.sid })
+    return providers.start({
+      sid: a.sid,
+      source: rec.source,
+      cwd: rec.folder,
+      native: rec.native,
+      origin: rec.origin,
+      title: rec.label || rec.title,
+    })
+  }
+  if (method === 'providerSend') {
+    const rec = await call('session', { sid: a.sid })
+    return providers.send({
+      sid: a.sid,
+      text: a.text,
+      source: rec.source,
+      cwd: rec.folder,
+      native: rec.native,
+      origin: rec.origin,
+      title: rec.label || rec.title,
+      queueIfBusy: a.queueIfBusy !== false,
+    })
+  }
+  if (method === 'providerApproval') return providers.respondApproval(a.sid, a.id, a.optionId)
+  if (method === 'providerQueueRemove') return providers.removeQueued(a.sid, a.index)
+  if (method === 'providerInterrupt') return providers.interrupt(a.sid)
+  if (method === 'providerStop') return providers.stop(a.sid)
+  if (method === 'claudeLogin') {
+    const info = await call('home')
+    const cli = info.tools?.claude?.cli
+    if (!cli || !fs.existsSync(cli)) throw Error('Claude Code CLI not found.')
+    const pty = require('node-pty')
+    const key = randomUUID()
+    const cwd = process.env.USERPROFILE || process.env.HOME || process.cwd()
+    const proc = pty.spawn(cli, [], {
+      name: 'xterm-256color', cols: 100, rows: 26, cwd,
+      env: { ...process.env, TERM: 'xterm-256color' },
+    })
+    const sid = await call('room', { source: 'claude', folder: cwd, title: 'Claude Sign-In (/login)' })
+    terminals.set(key, proc)
+    termBySid.set(sid, key)
+    termBuffers.set(sid, '')
+    proc.onData((data) => { emit('term:out', key, data); appendBuffer(sid, data) })
+    proc.onExit(({ exitCode }) => {
+      terminals.delete(key)
+      if (termBySid.get(sid) === key) termBySid.delete(sid)
+      emit('term:exit', key, exitCode)
+      providers.probeHealth(true).catch(() => {})
+    })
+    setTimeout(() => { try { proc.write('/login\r') } catch {} }, 1200).unref?.()
+    return { key, source: 'claude', sid, cwd }
+  }
   if (method === 'prompt') return sendPromptToKey(a.key, a.text)
   throw Error('Unknown action')
 })
@@ -356,24 +432,78 @@ app.whenReady().then(async () => {
   )
   session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(false))
   startEngine()
+  providers = createProviderManager({
+    getTools: async () => (await call('home')).tools,
+    onEvent: (ev) => {
+      emit('provider:event', ev)
+      remote?.broadcast('provider', ev)
+    },
+    onSyncNeeded: () => scheduleSync(),
+  })
   remote = createRemoteServer({
     getState: async () => {
       const h = await call('home')
+      const activeMap = providers.listActive()
+      const health = await providers.probeHealth(false)
       return {
-        sessions: h.sessions.map((s) => ({
-          ...s,
-          running: Boolean(liveTermForSid(s.sid)),
-        })),
+        sessions: h.sessions.map((s) => {
+          const rt = activeMap[s.sid] || null
+          const ptyLive = Boolean(liveTermForSid(s.sid))
+          return {
+            ...s,
+            running: Boolean(ptyLive || rt?.active),
+            runtime: rt,
+            ptyLive,
+          }
+        }),
+        providers: health,
+        approvals: providers.getPendingApprovals(),
         tools: h.tools,
         pins: h.pins,
         status: h.status,
       }
     },
-    getSession: (sid, offset) => call('session', { sid, offset }),
+    getProviders: (force) => providers.probeHealth(force),
+    getApprovals: () => providers.getPendingApprovals(),
+    getSession: async (sid, offset) => {
+      const d = await call('session', { sid, offset })
+      return {
+        ...d,
+        runtime: providers.getSnapshot(sid),
+        ptyLive: Boolean(liveTermForSid(sid)),
+      }
+    },
     getTermOutput: (sid) => ({ sid, running: Boolean(liveTermForSid(sid)), text: termBuffers.get(sid) || '' }),
     getDiff: (folder) => call('gitInfo', { folder }),
     search: (query, project, source) => call('search', { query, project, source, limit: 25 }),
+    create: async (body) => {
+      const source = body.source
+      if (!['claude', 'antigravity'].includes(source)) throw Error('Choose Claude Code or Antigravity.')
+      const h = await call('home')
+      let folder = body.folder && fs.existsSync(body.folder) ? body.folder : (h.pins[0] || process.env.USERPROFILE || process.env.HOME)
+      if (body.worktree && folder) {
+        const wt = await call('createWorktree', { folder, title: String(body.title || '') })
+        folder = wt.path
+      }
+      const sid = await call('room', { source, folder, title: String(body.title || '') })
+      const run = await providers.start({ sid, source, cwd: folder, native: '', origin: '', title: String(body.title || '') })
+      remote?.broadcast('change', { sid })
+      return { sid, source, folder, runtime: run }
+    },
     launch: async (body) => {
+      const rec = await call('session', { sid: body.sid })
+      if (rec && (rec.source === 'claude' || rec.source === 'antigravity') && !body.pty) {
+        const run = await providers.start({
+          sid: body.sid,
+          source: rec.source,
+          cwd: rec.folder,
+          native: rec.native,
+          origin: rec.origin,
+          title: rec.label || rec.title,
+        })
+        remote?.broadcast('change', { sid: body.sid })
+        return { sid: body.sid, source: rec.source, mode: run.mode, runtime: run }
+      }
       const r = await openTerm({ sid: body.sid, source: body.source, title: body.title, worktree: Boolean(body.worktree) })
       if (!r) throw Error('Folder selection canceled.')
       emit('term:started', r)
@@ -381,24 +511,45 @@ app.whenReady().then(async () => {
     },
     prompt: async (body) => {
       const live = body.key ? { key: body.key } : liveTermForSid(body.sid)
-      if (!live) throw Error('Session is not running.')
-      await sendPromptToKey(live.key, body.text)
-      return { ok: true }
+      if (live) {
+        await sendPromptToKey(live.key, body.text)
+        return { ok: true, mode: 'pty' }
+      }
+      const rec = await call('session', { sid: body.sid })
+      if (rec && (rec.source === 'claude' || rec.source === 'antigravity')) {
+        return providers.send({
+          sid: body.sid,
+          text: body.text,
+          source: rec.source,
+          cwd: rec.folder,
+          native: rec.native,
+          origin: rec.origin,
+          title: rec.label || rec.title,
+          queueIfBusy: body.queueIfBusy !== false,
+        })
+      }
+      throw Error('Session is not running.')
     },
+    approval: (body) => providers.respondApproval(body.sid, body.id, body.optionId),
+    removeQueued: (body) => providers.removeQueued(body.sid, Number(body.index)),
     interrupt: (body) => {
       const live = liveTermForSid(body.sid)
-      if (!live) throw Error('Session is not running.')
-      live.proc.write('\x03')
-      return { ok: true }
+      if (live) {
+        live.proc.write('\x03')
+        return { ok: true }
+      }
+      return providers.interrupt(body.sid)
     },
     stop: (body) => {
       const live = liveTermForSid(body.sid)
-      if (!live) return { ok: true }
-      terminals.delete(live.key)
-      termBySid.delete(body.sid)
-      live.proc.kill()
-      emit('term:exit', live.key, 0)
-      remote?.broadcast('exit', { sid: body.sid, code: 0 })
+      if (live) {
+        terminals.delete(live.key)
+        termBySid.delete(body.sid)
+        live.proc.kill()
+        emit('term:exit', live.key, 0)
+        remote?.broadcast('exit', { sid: body.sid, code: 0 })
+      }
+      providers.stop(body.sid)
       return { ok: true }
     },
     handoff: (body) =>
@@ -407,7 +558,7 @@ app.whenReady().then(async () => {
         target: body.target,
         body: body.body,
         direct: Boolean(body.direct),
-        startIfStopped: Boolean(body.startIfStopped),
+        startIfStopped: true,
       }),
     seen: (body) => call('seen', { sid: body.sid, id: body.id }),
     sync: () => call('sync'),
@@ -462,6 +613,7 @@ app.on('before-quit', () => {
 app.on('window-all-closed', () => {
   clearInterval(timer)
   remote?.stop().catch(() => {})
+  providers?.stopAll()
   for (const proc of terminals.values()) proc.kill()
   if (child) {
     child.stdin.end()

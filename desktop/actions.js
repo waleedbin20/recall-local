@@ -637,6 +637,20 @@ async function act(a) {
       remoteInfo = await call('remoteRotate')
       toast('Token rotated · previous clients disconnected')
       return render()
+    case 'refreshHealth':
+      providerHealth = await call('providerHealth', { force: true })
+      toast('Provider status updated')
+      return render()
+    case 'claudeLogin': {
+      const r = await call('claudeLogin')
+      if (r) {
+        attachTerm(r)
+        tabs.set(r.sid, 'Terminal')
+        await openSession(r.sid, 'Terminal', true)
+        toast('Follow /login in the terminal to sign in to Claude Code')
+      }
+      return
+    }
     case 'copyRcUrl':
       return copy(remoteInfo.pairUrl)
     case 'copyRcToken':
