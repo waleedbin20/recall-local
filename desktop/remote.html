@@ -253,6 +253,29 @@
       background: var(--main); color: var(--canvas); padding: 9px 15px; border-radius: 999px;
       font-size: 13px; font-weight: 560; z-index: 99; box-shadow: 0 6px 24px rgba(0,0,0,0.25);
     }
+    .jump-latest {
+      align-self: flex-end; min-height: 32px; padding: 0 12px; border-radius: 999px;
+      background: var(--main); color: var(--canvas); font-size: 12px; font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.18); position: sticky; bottom: 4px; margin-left: auto; z-index: 3;
+    }
+    .activity-bar {
+      display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+      font-size: 12px; color: var(--mute); background: var(--accent-soft);
+      border-top: 1px solid var(--line); flex: none;
+    }
+    .approval-dock {
+      padding: 8px 12px; background: var(--amber-soft); border-top: 1.5px solid var(--amber);
+      display: flex; flex-direction: column; gap: 6px; flex: none;
+    }
+    .skill-row {
+      width: 100%; text-align: left; padding: 10px 10px; border-radius: 10px;
+      border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px;
+    }
+    .skill-row:active, .skill-row:hover { background: var(--well); }
+    .info-pill {
+      font-size: 11.5px; color: var(--mute); background: var(--well);
+      border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; align-self: center;
+    }
     .back-btn { display: none; }
     .cursor { display: inline-block; width: 7px; height: 15px; background: var(--accent); margin-left: 3px; vertical-align: -2px; animation: blink 1s steps(2) infinite; }
     @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
@@ -319,6 +342,10 @@ let detail = null
 let diff = null
 let searchQuery = ''
 let searchHits = []
+let skillsList = []
+let autoApprove = false
+let stickBottom = true
+let savedFeedScroll = 0
 let draft = ''
 let es = null
 let toastTimer = null
@@ -354,6 +381,14 @@ function connectEvents() {
   es.onerror = () => { connected = false; updateConnDot() }
   es.addEventListener('change', () => { refreshState() })
   es.addEventListener('exit', () => { refreshState() })
+  es.addEventListener('auto_approve', (e) => {
+    try {
+      const p = JSON.parse(e.data)
+      autoApprove = Boolean(p.autoApprove)
+      if (state) state.autoApprove = autoApprove
+      updateAutoBtn()
+    } catch {}
+  })
   es.addEventListener('provider', (e) => {
     const ev = JSON.parse(e.data)
     if (state) {
@@ -415,9 +450,64 @@ function updateConnDot() {
   }
 }
 
+function updateAutoBtn() {
+  document.querySelectorAll('[data-auto-toggle]').forEach((el) => {
+    el.className = 'pill ' + (autoApprove ? 'ok' : '')
+    el.innerHTML = `<span class="dot ${autoApprove ? 'ok' : ''}"></span>${autoApprove ? 'Auto-approve ON' : 'Auto-approve OFF'}`
+  })
+}
+
+async function toggleAutoApprove() {
+  try {
+    const res = await api('/api/auto-approve', { method: 'POST', body: JSON.stringify({ enabled: !autoApprove }) })
+    autoApprove = Boolean(res.autoApprove)
+    if (state) state.autoApprove = autoApprove
+    updateAutoBtn()
+    toast(autoApprove ? 'Auto-approve ON — tools run automatically' : 'Auto-approve OFF — will ask first')
+    await refreshState()
+  } catch (e) { toast(e.message) }
+}
+
+async function openSkillsModal() {
+  if (!skillsList.length) {
+    try { skillsList = await api('/api/skills') } catch (e) { return toast(e.message) }
+  }
+  const dlg = $('dlg')
+  dlg.innerHTML = `<div class="row between" style="margin-bottom:8px"><h3 style="margin:0">Run a Skill</h3><button class="btn icon ghost" id="dlgClose">×</button></div>
+    <input type="text" id="skSearch" placeholder="Search skills (e.g. zoho, audit, security…)" />
+    <div id="skList" style="max-height:52dvh;overflow-y:auto"></div>`
+  dlg.showModal()
+  $('dlgClose').onclick = () => dlg.close()
+  const paint = () => {
+    const term = ($('skSearch').value || '').trim().toLowerCase()
+    const matches = skillsList
+      .filter((sk) => !term || sk.name.toLowerCase().includes(term) || (sk.description || '').toLowerCase().includes(term))
+      .slice(0, 60)
+    $('skList').innerHTML = matches.length
+      ? matches.map((sk) => `<button class="skill-row" data-pick-skill="${esc(sk.name)}"><div class="row between"><b>/${esc(sk.name)}</b><span class="faint">${esc((sk.sources || []).join(' · '))}</span></div><span class="muted trunc">${esc(sk.description || '')}</span></button>`).join('')
+      : '<div class="muted" style="padding:16px;text-align:center">No matching skills.</div>'
+    document.querySelectorAll('[data-pick-skill]').forEach((b) => {
+      b.onclick = () => {
+        const name = b.dataset.pickSkill
+        const prefix = '/' + name + ' '
+        draft = draft.startsWith(prefix) ? draft : (prefix + draft)
+        dlg.close()
+        const ta = $('draft')
+        if (ta) { ta.value = draft; ta.focus(); ta.setSelectionRange(draft.length, draft.length) }
+        else render()
+        toast('Selected /' + name)
+      }
+    })
+  }
+  $('skSearch').oninput = paint
+  paint()
+  $('skSearch').focus()
+}
+
 async function refreshState() {
   try {
     state = await api('/api/state')
+    autoApprove = Boolean(state.autoApprove)
     authed = true
     if (sel && state.sessions.some((x) => x.sid === sel)) {
       detail = await api('/api/session/' + encodeURIComponent(sel))
@@ -428,6 +518,7 @@ async function refreshState() {
     const activeEl = document.activeElement
     if (activeEl && (activeEl.id === 'draft' || activeEl.id === 'searchBox' || activeEl.id === 'memInput')) {
       if (tab === 'live') updateFeedOnly()
+      updateAutoBtn()
       return
     }
     render()
@@ -435,29 +526,40 @@ async function refreshState() {
 }
 
 async function openSession(sid, nextTab = 'live') {
+  const switching = sid !== sel || nextTab !== tab
   sel = sid
   tab = nextTab
+  if (switching) {
+    stickBottom = true
+    savedFeedScroll = 0
+  }
   diff = null
   detail = await api('/api/session/' + encodeURIComponent(sid))
   if (tab === 'diff' && detail.folder) {
     diff = await api('/api/diff?folder=' + encodeURIComponent(detail.folder))
   }
   render()
-  scrollFeedBottom()
+  if (stickBottom) scrollFeedBottom()
 }
 
 function scrollFeedBottom() {
+  stickBottom = true
   requestAnimationFrame(() => {
     const f = $('feed')
-    if (f) f.scrollTop = f.scrollHeight
+    if (f) {
+      f.scrollTop = f.scrollHeight
+      savedFeedScroll = f.scrollTop
+    }
   })
 }
 
 function buildLiveHtml(cur, d) {
   const rt = d.runtime
   const items = []
+  const hist = d.messages || []
+  const recentUserTexts = new Set(hist.slice(-6).filter((m) => m.role === 'user').map((m) => stripXml(m.body).trim()))
   // Historical transcript
-  for (const m of (d.messages || [])) {
+  for (const m of hist) {
     items.push(`<div class="bubble ${m.role === 'user' ? 'user' : 'agent'}">
       <div class="meta"><b>${m.role === 'user' ? 'You' : esc(cur.source)}</b><span>${shortTime(m.at)}</span></div>
       <div class="txt">${fmtMd(m.body)}</div>
@@ -469,6 +571,7 @@ function buildLiveHtml(cur, d) {
   const seenAssistantMsgIds = new Set(events.filter((e) => e.kind === 'assistant' && e.messageId).map((e) => e.messageId))
   for (const ev of events) {
     if (ev.kind === 'user') {
+      if (recentUserTexts.has(String(ev.text || '').trim())) continue
       items.push(`<div class="bubble user"><div class="meta"><b>You</b><span>live</span></div><div class="txt">${esc(ev.text)}</div></div>`)
     } else if (ev.kind === 'assistant_delta' && !seenAssistantMsgIds.has(ev.messageId)) {
       items.push(`<div class="bubble agent"><div class="meta"><b>${esc(cur.source)}</b><span>streaming</span></div><div class="txt">${fmtMd(ev.text)}${streaming ? '<span class="cursor"></span>' : ''}</div></div>`)
@@ -478,43 +581,64 @@ function buildLiveHtml(cur, d) {
       items.push(`<details class="tool-card"><summary>💭 Thinking</summary><pre>${esc(ev.text)}</pre></details>`)
     } else if (ev.kind === 'tool_call') {
       items.push(`<details class="tool-card"><summary><span class="pill">${esc(ev.status || 'tool')}</span>${esc(ev.title)}</summary>${ev.detail ? `<pre>${esc(ev.detail)}</pre>` : ''}</details>`)
+    } else if (ev.kind === 'info' && ev.title && ev.title.startsWith('Auto-approved')) {
+      items.push(`<div class="info-pill">✓ ${esc(ev.title)}</div>`)
     } else if (ev.kind === 'error') {
       items.push(`<div class="err-card"><b>Error:</b> ${esc(ev.message)}</div>`)
     }
   }
-  // Pending supervised approvals
-  for (const a of (rt?.pendingApprovals || [])) {
-    items.push(`<div class="approval-card">
-      <div class="row"><b>Approval needed</b><span class="pill warn">${esc(a.kind || 'tool')}</span></div>
-      <div>${esc(a.title)}</div>
-      ${a.detail ? `<div class="muted" style="font-family:var(--mono);font-size:12px">${esc(a.detail)}</div>` : ''}
-      <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:4px">
-        ${(a.options || []).map((o) => `<button class="btn ${o.kind.includes('allow') ? 'primary' : ''}" data-approve="${esc(cur.sid)}:${esc(a.id)}:${esc(o.optionId)}">${esc(o.name)}</button>`).join('')}
-      </div>
-    </div>`)
-  }
   if (!items.length) {
-    return `<div class="muted" style="padding:20px;text-align:center">No messages yet. Type below to start chatting with <b>${esc(cur.source)}</b>.</div>`
+    return `<div class="muted" style="padding:20px;text-align:center">No messages yet. Type below or tap <b>Skills</b> to start chatting with <b>${esc(cur.source)}</b>.</div>`
+  }
+  if (!stickBottom) {
+    items.push(`<button class="jump-latest" id="jumpLatest">↓ Latest</button>`)
   }
   return items.join('')
+}
+
+function wireFeedScroll() {
+  const f = $('feed')
+  if (!f) return
+  f.onscroll = () => {
+    savedFeedScroll = f.scrollTop
+    const nearBottom = f.scrollHeight - f.scrollTop - f.clientHeight < 120
+    if (nearBottom !== stickBottom) {
+      stickBottom = nearBottom
+      const btn = $('jumpLatest')
+      if (btn && nearBottom) btn.remove()
+    }
+  }
+  const j = $('jumpLatest')
+  if (j) j.onclick = () => scrollFeedBottom()
 }
 
 function updateFeedOnly() {
   const f = $('feed')
   const cur = state?.sessions.find((x) => x.sid === sel)
   if (!f || !cur || !detail) return
-  const atBottom = f.scrollHeight - f.scrollTop - f.clientHeight < 80
+  const prevTop = f.scrollTop
   f.innerHTML = buildLiveHtml(cur, detail)
   wireApprovalButtons()
+  wireFeedScroll()
   const stPill = $('statusPill')
   if (stPill) {
     const rt = detail.runtime
-    const label = rt?.status === 'running' ? 'Working…' : rt?.status === 'starting' ? 'Starting…' : rt?.status === 'waiting_approval' ? 'Needs approval' : rt?.status === 'error' ? 'Error' : cur.running ? 'Ready' : 'Stopped'
+    const label = rt?.status === 'running' ? (rt.statusDetail || 'Working…') : rt?.status === 'starting' ? 'Starting…' : rt?.status === 'waiting_approval' ? 'Needs approval' : rt?.status === 'error' ? 'Error' : cur.running ? 'Ready' : 'Stopped'
     const cls = rt?.status === 'waiting_approval' ? 'warn' : rt?.status === 'error' ? 'err' : cur.running ? 'ok' : ''
     stPill.className = 'pill ' + cls
     stPill.innerHTML = `<span class="dot ${cls === 'ok' ? 'pulse' : cls}"></span>${esc(label)}`
   }
-  if (atBottom) f.scrollTop = f.scrollHeight
+  const actBar = $('activityBar')
+  if (actBar) {
+    const rt = detail.runtime
+    if (rt?.status === 'running' || rt?.status === 'starting') {
+      actBar.hidden = false
+      actBar.innerHTML = `<span class="dot pulse"></span><span class="trunc">${esc(rt.statusDetail || 'Working…')}</span>`
+    } else {
+      actBar.hidden = true
+    }
+  }
+  f.scrollTop = stickBottom ? f.scrollHeight : prevTop
 }
 
 function openNewModal() {
@@ -691,6 +815,11 @@ function renderSideContent() {
 }
 
 function render() {
+  const prevFeed = $('feed')
+  if (prevFeed) {
+    savedFeedScroll = prevFeed.scrollTop
+    stickBottom = prevFeed.scrollHeight - prevFeed.scrollTop - prevFeed.clientHeight < 120
+  }
   const root = $('root')
   if (!authed) {
     root.innerHTML = `<form class="pair-card" id="pairForm">
@@ -754,6 +883,7 @@ function render() {
       <div class="health-strip">
         <span class="pill ${ph.antigravity?.installed ? 'ok' : 'warn'}"><span class="dot ${ph.antigravity?.installed ? 'ok' : 'warn'}"></span>Antigravity ${ph.antigravity?.installed ? 'ready' : 'missing'}</span>
         <span class="pill ${ph.claude?.loggedIn ? 'ok' : 'warn'}"><span class="dot ${ph.claude?.loggedIn ? 'ok' : 'warn'}"></span>Claude ${ph.claude?.loggedIn ? 'ready' : (ph.claude?.installed ? 'sign-in needed' : 'missing')}</span>
+        <button class="pill ${autoApprove ? 'ok' : ''}" data-auto-toggle="1"><span class="dot ${autoApprove ? 'ok' : ''}"></span>${autoApprove ? 'Auto-approve ON' : 'Auto-approve OFF'}</button>
       </div>
       ${renderSideContent()}
       <nav class="bottom-nav">
@@ -779,14 +909,20 @@ function render() {
       <div class="seg">
         ${['live', 'diff', 'inbox', 'info'].map((t) => `<button class="${tab === t ? 'on' : ''}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}${t === 'inbox' && cur.unread ? ' (' + cur.unread + ')' : ''}</button>`).join('')}
         <span class="grow"></span>
+        <button class="pill ${autoApprove ? 'ok' : ''}" data-auto-toggle="1">${autoApprove ? 'Auto-approve ON' : 'Auto-approve OFF'}</button>
         <button class="btn" id="hoBtn">Hand off →</button>
       </div>
       <div class="feed" id="feed">${tabBody}</div>
+      <div class="activity-bar" id="activityBar" ${rt?.status === 'running' || rt?.status === 'starting' ? '' : 'hidden'}><span class="dot pulse"></span><span class="trunc">${esc(rt?.statusDetail || 'Working…')}</span></div>
+      ${(rt?.pendingApprovals || []).length ? `<div class="approval-dock">${rt.pendingApprovals.map((a) => `<div class="row between"><div><b>${esc(a.title)}</b>${a.detail ? `<div class="faint trunc">${esc(a.detail)}</div>` : ''}</div><div class="row">${(a.options || []).map((o) => `<button class="btn ${o.kind.includes('allow') ? 'primary' : ''}" data-approve="${esc(cur.sid)}:${esc(a.id)}:${esc(o.optionId)}">${esc(o.name)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}
       <div class="composer">
         ${(rt?.queue || []).map((txt, i) => `<div class="queue-row"><span class="pill">#${i + 1}</span><span class="grow trunc">${esc(txt)}</span><button class="btn icon ghost" style="width:28px;min-height:28px" data-rmq="${i}">×</button></div>`).join('')}
         <textarea id="draft" rows="1" placeholder="${cur.running ? 'Message ' + cur.source + '…' : 'Start & message ' + cur.source + '…'}">${esc(draft)}</textarea>
         <div class="row between">
-          <button class="btn" id="hoBtn2">Send to other IDE</button>
+          <div class="row">
+            <button class="btn" id="skillsBtn">⚡ Skills</button>
+            <button class="btn" id="hoBtn2">Hand off</button>
+          </div>
           <button class="btn primary lg" id="sendBtn">${rt?.status === 'running' ? 'Queue' : 'Send'}</button>
         </div>
       </div>` : `<div class="feed" style="justify-content:center;align-items:center"><div class="muted">Select a Claude Code or Antigravity session to control it in real time.</div></div>`}
@@ -822,14 +958,18 @@ function render() {
     ta.oninput = () => { draft = ta.value; grow() }
     ta.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); $('sendBtn').click() } }
   }
+  if ($('skillsBtn')) $('skillsBtn').onclick = openSkillsModal
+  document.querySelectorAll('[data-auto-toggle]').forEach((b) => b.onclick = toggleAutoApprove)
   if ($('sendBtn')) $('sendBtn').onclick = async () => {
     const text = draft.trim()
     if (!text) return toast('Enter a message first')
     try {
+      stickBottom = true
       const res = await api('/api/prompt', { method: 'POST', body: JSON.stringify({ sid: sel, text, queueIfBusy: true }) })
       draft = ''
       toast(res.queued ? 'Queued (#' + res.position + ')' : 'Sent to ' + cur.source)
       await openSession(sel, 'live')
+      scrollFeedBottom()
     } catch (e) { toast(e.message) }
   }
   document.querySelectorAll('[data-rmq]').forEach((b) => b.onclick = async () => {
@@ -849,6 +989,11 @@ function render() {
     try { await api('/api/seen', { method: 'POST', body: JSON.stringify({ sid: sel, id: Number(b.dataset.seenMail) }) }); await refreshState() } catch (e) { toast(e.message) }
   })
   wireApprovalButtons()
+  wireFeedScroll()
+  const fAfter = $('feed')
+  if (fAfter && tab === 'live') {
+    fAfter.scrollTop = stickBottom ? fAfter.scrollHeight : savedFeedScroll
+  }
 }
 
 refreshState().then(() => { if (authed) connectEvents() }).catch(() => {})

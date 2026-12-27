@@ -441,6 +441,9 @@ async function refresh() {
     try {
       providerHealth = await call('providerHealth', { force: false })
     } catch {}
+    try {
+      autoApproveState = Boolean((await call('providerGetAutoApprove')).autoApprove)
+    } catch {}
   }
   if (page === 'skills' && !installedSkills.length) {
     try {

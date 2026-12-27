@@ -263,6 +263,9 @@ function createRemoteServer(handlers) {
       if (pathname === '/api/approvals' && req.method === 'GET') {
         return sendJson(res, 200, handlers.getApprovals())
       }
+      if (pathname === '/api/skills' && req.method === 'GET') {
+        return sendJson(res, 200, await handlers.getSkills())
+      }
       if (pathname.startsWith('/api/session/') && req.method === 'GET') {
         const sid = decodeURIComponent(pathname.slice('/api/session/'.length))
         const offset = Math.max(0, Number(urlObj.searchParams.get('offset') || 0) | 0)
@@ -295,6 +298,9 @@ function createRemoteServer(handlers) {
       }
       if (pathname === '/api/approval') {
         return sendJson(res, 200, handlers.approval(body))
+      }
+      if (pathname === '/api/auto-approve') {
+        return sendJson(res, 200, handlers.setAutoApprove(Boolean(body.enabled)))
       }
       if (pathname === '/api/queue/remove') {
         return sendJson(res, 200, handlers.removeQueued(body))

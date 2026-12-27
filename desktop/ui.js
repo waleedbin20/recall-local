@@ -156,6 +156,7 @@ let data,
   skillQuery = '',
   remoteInfo = { running: false, lan: false, url: '', pairUrl: '', token: '', clients: 0 },
   providerHealth = { antigravity: null, claude: null },
+  autoApproveState = false,
   period = 14,
   archive = false,
   showSubagents = false,
@@ -507,6 +508,7 @@ function settings() {
  <div class="listbox">
   <div class="entry"><span class="grow"><b>Antigravity (ACP Live)</b><small>${esc(ph.antigravity?.message || 'Press Check to inspect status.')}</small></span><span class="pill">${agOk ? 'Ready' : 'Check'}</span></div>
   <div class="entry"><span class="grow"><b>Claude Code (stream-json)</b><small>${esc(ph.claude?.message || 'Press Check to inspect auth status.')}</small></span>${clOk ? '<span class="pill">Signed in</span>' : ph.claude?.installed ? primary('claudeLogin', 'Sign in (/login)') : '<span class="pill">Missing CLI</span>'}</div>
+  <div class="entry"><span class="grow"><b>Auto-approve tools</b><small>Skip per-tool confirmation prompts in Remote Control and live sessions.</small></span>${B('toggleAutoApprove', autoApproveState ? 'On · Click to disable' : 'Off · Click to enable', 'ctrl mini')}</div>
  </div>`
   const rcBlock = `<div class="between sectionbar"><h3>Remote Control</h3><span class="flex tight">${rc.running ? '<i class="dot"></i><small>Live · ' + fmt(rc.clients || 0) + ' connected</small>' : '<small>Off</small>'}</span></div>
  <div class="listbox decision">

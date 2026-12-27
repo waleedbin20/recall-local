@@ -374,6 +374,12 @@ ipcMain.handle('rpc', async (event, method, a = {}) => {
   }
   if (method === 'providerApproval') return providers.respondApproval(a.sid, a.id, a.optionId)
   if (method === 'providerQueueRemove') return providers.removeQueued(a.sid, a.index)
+  if (method === 'providerAutoApprove') {
+    const r = providers.setAutoApprove(Boolean(a.enabled))
+    remote?.broadcast('auto_approve', r)
+    return r
+  }
+  if (method === 'providerGetAutoApprove') return { autoApprove: providers.getAutoApprove() }
   if (method === 'providerInterrupt') return providers.interrupt(a.sid)
   if (method === 'providerStop') return providers.stop(a.sid)
   if (method === 'claudeLogin') {
@@ -465,6 +471,7 @@ app.whenReady().then(async () => {
         projects: projectList,
         providers: health,
         approvals: providers.getPendingApprovals(),
+        autoApprove: providers.getAutoApprove(),
         tools: h.tools,
         pins: h.pins,
         status: h.status,
@@ -472,6 +479,12 @@ app.whenReady().then(async () => {
     },
     getProviders: (force) => providers.probeHealth(force),
     getApprovals: () => providers.getPendingApprovals(),
+    getSkills: () => call('skills'),
+    setAutoApprove: (enabled) => {
+      const r = providers.setAutoApprove(enabled)
+      remote?.broadcast('auto_approve', r)
+      return r
+    },
     getSession: async (sid, offset) => {
       const d = await call('session', { sid, offset })
       return {

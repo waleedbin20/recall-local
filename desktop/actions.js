@@ -672,6 +672,12 @@ async function act(a) {
       providerHealth = await call('providerHealth', { force: true })
       toast('Provider status updated')
       return render()
+    case 'toggleAutoApprove': {
+      const r = await call('providerAutoApprove', { enabled: !autoApproveState })
+      autoApproveState = Boolean(r.autoApprove)
+      toast(autoApproveState ? 'Auto-approve enabled' : 'Auto-approve disabled')
+      return render()
+    }
     case 'claudeLogin': {
       const r = await call('claudeLogin')
       if (r) {

@@ -3,6 +3,22 @@ const { spawn } = require('node:child_process')
 const readline = require('node:readline')
 const path = require('node:path')
 const fs = require('node:fs')
+const os = require('node:os')
+
+const PREFS_FILE = path.join(os.homedir(), '.recall', 'runtime-prefs.json')
+function loadPrefs() {
+  try {
+    return JSON.parse(fs.readFileSync(PREFS_FILE, 'utf8'))
+  } catch {
+    return { autoApprove: false }
+  }
+}
+function savePrefs(p) {
+  try {
+    fs.mkdirSync(path.dirname(PREFS_FILE), { recursive: true })
+    fs.writeFileSync(PREFS_FILE, JSON.stringify(p, null, 2), { mode: 0o600 })
+  } catch {}
+}
 
 const MAX_EVENTS = 400
 const MAX_DELTA_CHARS = 80_000
@@ -93,6 +109,8 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
   const runs = new Map()
   // global monotonic event sequence for SSE reconnects
   let globalSeq = 0
+  let prefs = loadPrefs()
+  let autoApprove = Boolean(prefs.autoApprove)
   // cached auth probe
   let healthCache = {
     claude: { installed: false, loggedIn: null, message: 'Not checked yet.', checkedAt: 0 },
@@ -319,6 +337,17 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
           { optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' },
           { optionId: 'reject_once', name: 'Deny', kind: 'reject_once' },
         ]
+        if (autoApprove) {
+          const allow =
+            options.find((o) => String(o.kind || '').includes('allow_always') || String(o.optionId || '').includes('allow_always')) ||
+            options.find((o) => String(o.kind || '').includes('allow') || String(o.optionId || '').includes('allow')) ||
+            options[0]
+          const optId = allow?.optionId || allow?.id || 'allow_once'
+          sendRpcResponse(msg.id, { outcome: { outcome: 'selected', optionId: optId } })
+          pushEvent(run, 'info', { title: `Auto-approved: ${tc.title || tc.name || 'tool'}` })
+          if (run.activeTurn) setStatus(run, 'running', `Running ${tc.title || tc.name || 'tool'}…`)
+          return
+        }
         const aid = String(msg.id)
         const approval = {
           id: aid,
@@ -355,9 +384,11 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
           const text = extractTextFromContent(upd.content)
           if (text) pushEvent(run, 'thought_delta', { text, messageId: upd.messageId || 'thought' })
         } else if (kind === 'tool_call') {
+          const title = upd.title || upd.name || 'Tool call'
+          if (run.activeTurn) setStatus(run, 'running', `Running ${title}…`)
           pushEvent(run, 'tool_call', {
             toolCallId: upd.toolCallId || '',
-            title: upd.title || upd.name || 'Tool call',
+            title,
             status: upd.status || 'pending',
             kind: upd.kind || 'other',
             detail: summarizeToolArgs(upd.rawInput || upd.locations || ''),
@@ -476,6 +507,9 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
     ]
     if (nativeId && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,120}$/.test(nativeId)) {
       argv.push('--resume', nativeId)
+    }
+    if (autoApprove) {
+      argv.push('--permission-mode', 'bypassPermissions')
     }
     const child = spawn(cli, argv, {
       cwd: run.cwd,
@@ -734,6 +768,29 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
     return { ok: true }
   }
 
+  function getAutoApprove() {
+    return autoApprove
+  }
+
+  function setAutoApprove(val) {
+    autoApprove = Boolean(val)
+    prefs = { ...prefs, autoApprove }
+    savePrefs(prefs)
+    // Auto-resolve any currently pending approvals immediately when switched ON!
+    if (autoApprove) {
+      for (const run of runs.values()) {
+        for (const [aid, a] of [...run.pendingApprovals.entries()]) {
+          const allow =
+            a.options.find((o) => String(o.kind || '').includes('allow_always') || String(o.optionId || '').includes('allow_always')) ||
+            a.options.find((o) => String(o.kind || '').includes('allow') || String(o.optionId || '').includes('allow')) ||
+            a.options[0]
+          if (allow) run.respondApproval(aid, allow.optionId)
+        }
+      }
+    }
+    return { autoApprove }
+  }
+
   function stopAll() {
     for (const run of runs.values()) {
       try { run.stop() } catch {}
@@ -752,6 +809,8 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
     getSnapshot,
     getPendingApprovals,
     probeHealth,
+    getAutoApprove,
+    setAutoApprove,
   }
 }
 
