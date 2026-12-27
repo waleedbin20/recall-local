@@ -132,6 +132,10 @@ class Engine:
             return ws.read_skill(a['path'])
         if method=='shareSkill':
             return ws.share_skill(a['path'],a['target'])
+        if method=='gitInfo':
+            return ws.git_info(a.get('folder',''))
+        if method=='createWorktree':
+            return ws.create_worktree(a.get('folder',''),a.get('title',''))
         if method=='export':
             return ws.markdown(db,a['project'])
         if method=='backup':

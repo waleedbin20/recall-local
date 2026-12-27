@@ -207,6 +207,7 @@ async function act(a) {
         'New session',
         pick('agent', 'Tool', [...agents, ['recall', 'Recall Local']], agents[0]?.[0] || 'recall') +
           input('roomName', 'Session name', '', 'Optional') +
+          '<label class="checkbox" style="padding:10px 0"><input type="checkbox" id="useWorktree"><span class="grow">Isolate in Git worktree<small class="block">Keep parallel Claude &amp; Antigravity edits on separate branches</small></span></label>' +
           para(
             'Recall Local searches your memory offline. Installed CLIs use their own accounts and may send data to their providers. Choose a trusted folder.',
           ),
@@ -215,9 +216,10 @@ async function act(a) {
     }
     case 'create': {
       const source = $('agent').value,
-        title = $('roomName').value
+        title = $('roomName').value,
+        worktree = Boolean($('useWorktree')?.checked)
       dlg.close()
-      return launch({ source, title })
+      return launch({ source, title, worktree })
     }
     case 'resume':
       return modal(
@@ -416,6 +418,46 @@ async function act(a) {
       notes.delete(id)
       toast('Instructions saved')
       return
+    case 'refreshDiff': {
+      if (d?.folder) gitCache.set(id, await call('gitInfo', { folder: d.folder }))
+      return render()
+    }
+    case 'queue': {
+      const text = (drafts.get(id) || '').trim()
+      if (!text) throw Error('Enter a message first.')
+      const listQ = queues.get(id) || []
+      listQ.push(text)
+      queues.set(id, listQ)
+      drafts.delete(id)
+      toast('Queued follow-up #' + listQ.length)
+      return render()
+    }
+    case 'dropQueued': {
+      const listQ = queues.get(id) || []
+      listQ.splice(Number(k), 1)
+      if (listQ.length) queues.set(id, listQ)
+      else queues.delete(id)
+      return render()
+    }
+    case 'runQueued': {
+      const listQ = queues.get(id) || []
+      const text = listQ[Number(k)]
+      if (!text || !live(id)) throw Error('This process has stopped.')
+      if (sending.has(id)) return
+      sending.add(id)
+      try {
+        await call('prompt', { key: t.key, text })
+        listQ.splice(Number(k), 1)
+        if (listQ.length) queues.set(id, listQ)
+        else queues.delete(id)
+        tabs.set(id, 'Terminal')
+        active = id
+        render()
+      } finally {
+        sending.delete(id)
+      }
+      return
+    }
     case 'tab':
       focusId = ''
       active = id
@@ -678,7 +720,8 @@ document.addEventListener(
     if (e.ctrlKey && e.key.toLowerCase() === 'n') action = 'new'
     if (e.altKey && /^[1-3]$/.test(e.key)) action = 'layout:' + e.key
     if (e.key === 'Enter' && id === 'query') action = 'lookup'
-    if (e.ctrlKey && e.key === 'Enter' && id.startsWith('draft-')) action = 'send:' + id.slice(6)
+    if (e.ctrlKey && e.shiftKey && e.key === 'Enter' && id.startsWith('draft-')) action = 'queue:' + id.slice(6)
+    else if (e.ctrlKey && e.key === 'Enter' && id.startsWith('draft-')) action = 'send:' + id.slice(6)
     if (action) {
       e.preventDefault()
       invoke(action)

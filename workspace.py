@@ -413,6 +413,58 @@ def share_skill(skill_dir,target_tool):
     return {'name':safe_name,'target':target_tool,'path':str(dest)}
 
 
+def _run_git(folder, args, timeout=6):
+    import subprocess
+    return subprocess.run(
+        ['git', '-C', str(folder), *args],
+        capture_output=True, text=True, encoding='utf-8', errors='replace',
+        timeout=timeout, shell=False,
+    )
+
+
+def git_info(folder):
+    if not folder or not os.path.isdir(folder):
+        return {'isRepo': False, 'branch': '', 'files': [], 'diff': ''}
+    try:
+        top = _run_git(folder, ['rev-parse', '--show-toplevel'])
+        if top.returncode != 0:
+            return {'isRepo': False, 'branch': '', 'files': [], 'diff': ''}
+        br = _run_git(folder, ['rev-parse', '--abbrev-ref', 'HEAD'])
+        branch = br.stdout.strip() if br.returncode == 0 else ''
+        st = _run_git(folder, ['status', '--porcelain', '-uall'])
+        files = []
+        if st.returncode == 0:
+            for line in st.stdout.splitlines()[:100]:
+                if len(line) >= 4:
+                    files.append({'status': line[:2].strip() or '?', 'path': line[3:].strip()})
+        d = _run_git(folder, ['diff', 'HEAD', '--no-color'])
+        if d.returncode != 0:
+            d = _run_git(folder, ['diff', '--no-color'])
+        diff = (d.stdout or '')[:80000]
+        return {'isRepo': True, 'root': top.stdout.strip(), 'branch': branch, 'files': files, 'diff': diff}
+    except Exception:
+        return {'isRepo': False, 'branch': '', 'files': [], 'diff': ''}
+
+
+def create_worktree(folder, label=''):
+    if not folder or not os.path.isdir(folder):
+        raise ValueError('Choose a valid Git repository folder')
+    top = _run_git(folder, ['rev-parse', '--show-toplevel'])
+    if top.returncode != 0:
+        raise ValueError('Selected folder is not a Git repository')
+    root = Path(top.stdout.strip()).resolve()
+    slug = re.sub(r'[^a-z0-9]+', '-', (label or 'session').lower()).strip('-')[:24] or 'session'
+    short = uuid.uuid4().hex[:6]
+    wt_root = root / '.recall-worktrees'
+    wt_root.mkdir(parents=True, exist_ok=True)
+    wt_path = wt_root / f'{slug}-{short}'
+    branch = f'recall/{slug}-{short}'
+    res = _run_git(str(root), ['worktree', 'add', '-b', branch, str(wt_path), 'HEAD'], timeout=20)
+    if res.returncode != 0:
+        raise ValueError((res.stderr or 'Could not create worktree').strip()[:200])
+    return {'path': str(wt_path), 'branch': branch, 'repo': str(root)}
+
+
 def context(db,sid):
     """Only explicit confirmations enter the handoff summary."""
     session=detail(db,sid)

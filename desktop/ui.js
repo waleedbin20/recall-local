@@ -135,7 +135,9 @@ const terms = new Map(),
   details = new Map(),
   offsets = new Map(),
   reviews = new Map(),
-  notes = new Map()
+  notes = new Map(),
+  queues = new Map(),
+  gitCache = new Map()
 applyTheme(theme)
 let data,
   active = '',
@@ -251,27 +253,26 @@ function side() {
  <div class="navblock">${navs.map(([a, n, t]) => B('nav:' + a, I(n, 17) + '<span class="grow">' + t + '</span>' + (a === 'workspace' ? '<span class="count">' + ([...terms.values()].filter((t) => !t.exited).length || '') + '</span>' : a === 'sessions' && data.sessions.some((s) => s.unread) ? I('Mail', 14, 'warm') : ''), 'nav ' + (page === a ? 'on' : ''))).join('')}</div>
  <div class="scroll grow" id="sidescroll">${unpinned.length ? '<div class="between sectiontitle">Open sessions</div>' + unpinned.map(row).join('') : ''}
  <div class="between sectiontitle">Pinned projects${icon('projects', 'Ellipsis', 'Manage projects')}</div>
- ${
-   data.pins
-     .map((p) => {
-       let a = open.filter((s) => s.project === p)
-       let total = data.sessions.filter((s) => !s.archived && s.project === p).length
-       return (
-         B(
-           'project:' + projects.indexOf(p),
-           I('FolderGit2', 16, 'purple') +
-             '<span class="grow truncate">' +
-             esc(base(p)) +
-             '</span>' +
-             (a.length ? '' : '<span class="count">' + (total || '') + '</span>') +
-             I(a.length ? 'ChevronDown' : 'ChevronRight', 13, 'quiet'),
-           'nav project',
-           p,
-         ) + (a.length ? '<div class="tree">' + a.map(row).join('') + '</div>' : '')
-       )
-     })
-     .join('') || B('projects', I('Pin') + 'Pin a project', 'nav')
- }
+ ${data.pins
+      .map((p) => {
+        let a = open.filter((s) => s.project === p)
+        let total = data.sessions.filter((s) => !s.archived && s.project === p).length
+        return (
+          B(
+            'project:' + projects.indexOf(p),
+            I('FolderGit2', 16, 'purple') +
+            '<span class="grow truncate">' +
+            esc(base(p)) +
+            '</span>' +
+            (a.length ? '' : '<span class="count">' + (total || '') + '</span>') +
+            I(a.length ? 'ChevronDown' : 'ChevronRight', 13, 'quiet'),
+            'nav project',
+            p,
+          ) + (a.length ? '<div class="tree">' + a.map(row).join('') + '</div>' : '')
+        )
+      })
+      .join('') || B('projects', I('Pin') + 'Pin a project', 'nav')
+    }
  <div class="between sectiontitle">Recent</div>${data.sessions
       .filter((s) => !s.archived && !open.includes(s))
       .slice(0, 5)
@@ -478,13 +479,13 @@ function skillsView() {
     .join('')
   return `<div class="between"><h1>Skills</h1><small>${fmt(filtered.length)} of ${fmt(installedSkills.length)}</small></div>
  <div class="filters" style="margin-top:16px">${[
-   ['', 'All'],
-   ['claude', 'Claude Code'],
-   ['antigravity', 'Antigravity'],
-   ['shared', 'Shared'],
- ]
-   .map(([k, t]) => B('skillFilter:' + k, `${t} <span class="count">${counts[k]}</span>`, skillFilter === k ? 'selected' : ''))
-   .join('')}</div>
+      ['', 'All'],
+      ['claude', 'Claude Code'],
+      ['antigravity', 'Antigravity'],
+      ['shared', 'Shared'],
+    ]
+      .map(([k, t]) => B('skillFilter:' + k, `${t} <span class="count">${counts[k]}</span>`, skillFilter === k ? 'selected' : ''))
+      .join('')}</div>
  <div class="memory-search field flex">${I('Search', 17, 'sub')}<input id="skillQuery" placeholder="Filter skills by name or description" aria-label="Filter skills" value="${esc(skillQuery)}">${skillQuery ? icon('clearSkillQuery', 'X', 'Clear') : ''}</div>
  ${list(rows, 'No matching skills')}${filtered.length > 120 ? `<p class="small block">Showing first 120 of ${fmt(filtered.length)}. Refine your search to narrow down.</p>` : ''}`
 }

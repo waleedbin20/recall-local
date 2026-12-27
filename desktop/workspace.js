@@ -249,6 +249,40 @@ function readPane(s, m) {
  ${from ? title(from) : ''}<div class="inbody">${formatMessage(m.body)}</div></div>
  <div class="reviewfooter between"><div class="flex tight">${B('reply:' + s.sid + ':' + m.sender, I('Reply', 15) + 'Reply', 'ctrl bare')}${B('copyMail:' + s.sid + ':' + m.id, I('Copy', 14) + 'Copy', 'ctrl bare')}</div><div class="flex tight">${live(s.sid) ? B('sendMail:' + s.sid + ':' + m.id, I('Send', 14) + 'Send now', 'ctrl') : ''}${primary('insert:' + s.sid + ':' + m.id, 'Insert in draft ' + I('ArrowDownToLine', 14))}</div></div></section>`
 }
+function diffView(id, d) {
+  const g = gitCache.get(id)
+  if (!d.folder) return '<div class="empty">No working folder recorded for this session.</div>'
+  if (!g) return '<div class="empty">Loading Git status and diff…</div>'
+  if (!g.isRepo) return '<div class="empty">This folder is not a Git repository.</div>'
+  const fileRows = g.files.length
+    ? g.files
+        .map(
+          (f) =>
+            `<div class="diff-file"><span class="diff-status diff-${esc(f.status[0] || 'M')}">${esc(f.status)}</span><span class="truncate">${esc(f.path)}</span></div>`,
+        )
+        .join('')
+    : '<small class="block">Working tree clean.</small>'
+  const diffLines = g.diff
+    ? '<pre class="diff-pre">' +
+      g.diff
+        .split('\n')
+        .map((ln) => {
+          const cls = ln.startsWith('+++') || ln.startsWith('---')
+            ? 'd-meta'
+            : ln.startsWith('@@')
+              ? 'd-hunk'
+              : ln.startsWith('+')
+                ? 'd-add'
+                : ln.startsWith('-')
+                  ? 'd-del'
+                  : ''
+          return cls ? `<span class="${cls}">${esc(ln)}</span>` : esc(ln)
+        })
+        .join('\n') +
+      '</pre>'
+    : ''
+  return `<div class="between"><span class="pill flex tight">${I('GitBranch', 12)}${esc(g.branch || 'HEAD')} · ${g.files.length} changed</span>${B('refreshDiff:' + id, I('RefreshCw', 12) + 'Refresh', 'ctrl mini')}</div><div class="listbox diff-files">${fileRows}</div>${diffLines}`
+}
 function pane(id) {
   const s = byId(id),
     d = details.get(id),
@@ -258,17 +292,27 @@ function pane(id) {
   const selected = tabs.get(id) || 'Chat',
     isTerm = selected === 'Terminal' && t
   const running = live(id)
-  const tabsHTML = ['Chat', ...(t ? ['Terminal'] : []), 'Details', 'Inbox']
+  const g = gitCache.get(id)
+  const q = queues.get(id) || []
+  const tabsHTML = ['Chat', ...(t ? ['Terminal'] : []), ...(d.folder ? ['Diff'] : []), 'Details', 'Inbox']
     .map((v) =>
       B(
         'tab:' + id + ':' + v,
-        v + (v === 'Inbox' && s.unread ? ' <span class="warm">' + s.unread + '</span>' : ''),
+        v +
+          (v === 'Inbox' && s.unread ? ' <span class="warm">' + s.unread + '</span>' : '') +
+          (v === 'Diff' && g?.files?.length ? ' <span class="count">' + g.files.length + '</span>' : ''),
         selected === v ? 'selected' : '',
       ),
     )
     .join('')
   let body =
-    selected === 'Inbox' ? inboxView(id, d) : selected === 'Details' ? detailView(s, d) : transcript(s, d)
+    selected === 'Inbox'
+      ? inboxView(id, d)
+      : selected === 'Diff'
+        ? diffView(id, d)
+        : selected === 'Details'
+          ? detailView(s, d)
+          : transcript(s, d)
   const skill = d.chosen || d.skills[0] || 'Skills'
   const recipient = d.mail.find((m) => !m.seen)
   const lastSent = d.sent[0],
@@ -286,14 +330,24 @@ function pane(id) {
           'route',
         )
       : ''
+  const queueHTML = q.length
+    ? '<div class="queue-strip">' +
+      q
+        .map(
+          (text, i) =>
+            `<div class="queue-item flex tight"><span class="count">#${i + 1}</span><span class="grow truncate" title="${esc(text)}">${esc(text)}</span>${running ? icon('runQueued:' + id + ':' + i, 'Play', 'Send queued prompt now', 13) : ''}${icon('dropQueued:' + id + ':' + i, 'X', 'Remove queued prompt', 13)}</div>`,
+        )
+        .join('') +
+      '</div>'
+    : ''
   return `<section class="pane ${active === id ? 'current' : ''}" data-pane="${id}"><div class="between panehead">${title(s)}
  <div class="flex tight">${running ? B('menu:' + id, dot(s) + '<span class="label">Running</span>' + I('ChevronDown', 12), 'status') : canRun(s) ? B('resume:' + id, I('Play', 13) + (s.native ? 'Resume' : 'Start'), 'ctrl mini') : ''}${icon('menu:' + id, 'Ellipsis', 'Session options', 17)}</div></div>
  <div class="between tabbar"><div class="tabs flex">${tabsHTML}</div>${icon('removePane:' + id, 'X', 'Hide pane')}</div>
  ${isTerm ? '<div class="slot" id="slot-' + id + '"></div>' : '<div class="thread scroll" id="thread-' + id + '">' + body + '</div>'}
- <div class="composezone">${selected !== 'Inbox' ? link : ''}
- <div class="between footstatus"><span class="activity flex truncate">${I(running ? 'SquareTerminal' : 'MessagesSquare', 14)}<span class="truncate">${running ? (s.source === 'recall' ? 'Local search' : esc(base(t.cwd))) : t ? 'Process stopped' : fmt(s.messages) + ' messages'}</span></span>${running ? B('interrupt:' + id, I('OctagonPause', 13) + 'Interrupt', '', 'Send Ctrl+C to this session') : B('context:' + id, 'Context', '')}</div>
+ <div class="composezone">${selected !== 'Inbox' ? link : ''}${queueHTML}
+ <div class="between footstatus"><span class="activity flex truncate">${I(running ? 'SquareTerminal' : 'MessagesSquare', 14)}<span class="truncate">${running ? (s.source === 'recall' ? 'Local search' : esc(base(t.cwd))) : t ? 'Process stopped' : fmt(s.messages) + ' messages'}</span>${g?.isRepo && g.branch ? `<span class="pill branch-pill">${I('GitBranch', 11)}${esc(g.branch)}</span>` : ''}</span>${running ? B('interrupt:' + id, I('OctagonPause', 13) + 'Interrupt', '', 'Send Ctrl+C to this session') : B('context:' + id, 'Context', '')}</div>
  <div class="compose"><textarea id="draft-${id}" rows="1" maxlength="16000" aria-label="Draft for ${esc(s.title)}" placeholder="${running ? 'Message ' + name(s) + '…' : 'Draft a message or handoff…'}">${esc(drafts.get(id) || '')}</textarea>
- <div class="flex tight">${B('skill:' + id, I('Zap', 14) + '<span class="truncate skill-name">' + esc(skill) + '</span>' + I('ChevronDown', 12), 'row-action', 'Session skills')}<div class="grow"></div>${B('share:' + id, I('Forward', 15) + 'Hand off', 'transfer')}
+ <div class="flex tight">${B('skill:' + id, I('Zap', 14) + '<span class="truncate skill-name">' + esc(skill) + '</span>' + I('ChevronDown', 12), 'row-action', 'Session skills')}<div class="grow"></div>${running ? B('queue:' + id, I('ListTodo', 14) + 'Queue', 'row-action', 'Queue follow-up prompt (Ctrl+Shift+Enter)') : ''}${B('share:' + id, I('Forward', 15) + 'Hand off', 'transfer')}
  ${B('send:' + id, I(running ? 'ArrowUp' : canRun(s) ? 'Play' : 'Copy', 16), 'send action ' + (active === id ? '' : 'inactive'), running ? 'Send to this process' : canRun(s) ? 'Open terminal with draft' : 'Copy draft')}</div></div></div></section>`
 }
 function board() {
@@ -357,7 +411,15 @@ async function refresh() {
   let hits = [],
     choices = []
   await Promise.all(
-    valid.map(async (sid) => info.set(sid, await call('session', { sid, offset: offsets.get(sid) || 0 }))),
+    valid.map(async (sid) => {
+      const d = await call('session', { sid, offset: offsets.get(sid) || 0 })
+      info.set(sid, d)
+      if (d.folder && tabs.get(sid) === 'Diff') {
+        try {
+          gitCache.set(sid, await call('gitInfo', { folder: d.folder }))
+        } catch {}
+      }
+    }),
   )
   if (page === 'memory') {
     if (query.trim()) hits = await call('search', { query, project: scope, source: tool, role, limit: 30 })

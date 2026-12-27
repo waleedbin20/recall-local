@@ -2426,11 +2426,76 @@ select.ctrl {
   align-items: flex-start;
   gap: 14px;
 }
+
 .skill-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
   flex: none;
 }
+
+/* t3code-inspired Prompt Queue + Git Diff + Worktree Badges */
+.queue-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.queue-item {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--well);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.queue-item .icon {
+  width: 22px;
+  height: 22px;
+}
+.branch-pill {
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-family: var(--mono);
+  margin-left: 6px;
+}
+.diff-files {
+  padding: 8px 12px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.diff-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 12px/1.5 var(--mono);
+}
+.diff-status {
+  width: 18px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--mute);
+}
+.diff-M { color: var(--amber); }
+.diff-A, .diff-\? { color: var(--green); }
+.diff-D { color: #e05d5d; }
+.diff-pre {
+  margin: 0;
+  padding: 12px;
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: 12px/1.55 var(--mono);
+  overflow: auto;
+  white-space: pre;
+}
+.diff-pre .d-add { color: #3fb97e; }
+.diff-pre .d-del { color: #f06e6e; }
+.diff-pre .d-hunk { color: var(--purple); }
+.diff-pre .d-meta { color: var(--mute); font-weight: 600; }
+[data-theme='light'] .diff-pre .d-add { color: #166534; }
+[data-theme='light'] .diff-pre .d-del { color: #b91c1c; }
 
 /* =====================================================================
    LIGHT THEME

@@ -112,6 +112,10 @@ async function openTerm(a) {
     if (picked.canceled) return null
     cwd = picked.filePaths[0]
   }
+  if (!local && a.worktree && !record?.native) {
+    const wt = await call('createWorktree', { folder: cwd, title: String(a.title || '') })
+    cwd = wt.path
+  }
   if (record?.native) {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,120}$/.test(record.native)) throw Error('No usable native session ID.')
     argv = [{ claude: '--resume', codex: 'resume', antigravity: '--conversation' }[source], record.native]
@@ -181,6 +185,8 @@ const allowed = new Set([
   'skills',
   'readSkill',
   'shareSkill',
+  'gitInfo',
+  'createWorktree',
 ])
 ipcMain.handle('rpc', async (event, method, a = {}) => {
   if (!trusted(event)) throw Error('Untrusted frame')
