@@ -98,8 +98,10 @@ async function handoff(id, to) {
       '<div class="flex attach">' +
       optionsHTML +
       '</div>' +
-      para('Delivered to the local inbox. Review before sending to the agent.'),
-    cancel + primary('deliver:' + id, 'Send to inbox ' + I('Send', 14)),
+      para('Deliver to the local inbox for review, or send straight into the target session.'),
+    cancel +
+      B('deliverDirect:' + id, I('Zap', 14) + 'Send directly', 'ctrl') +
+      primary('deliver:' + id, 'Send to inbox ' + I('Send', 14)),
   )
   $('handoff').focus()
 }
@@ -619,6 +621,46 @@ async function act(a) {
       if (field.value.length + value.length + 2 > 16000) throw Error('Shorten the message first.')
       field.value = [field.value, value].filter(Boolean).join('\n\n')
       field.focus()
+      return
+    }
+    case 'rcStart': {
+      const lan = $('rcMode')?.value === 'lan'
+      remoteInfo = await call('remoteStart', { lan })
+      toast('Remote Control started' + (lan ? ' (LAN)' : ' (localhost)'))
+      return render()
+    }
+    case 'rcStop':
+      remoteInfo = await call('remoteStop')
+      toast('Remote Control stopped')
+      return render()
+    case 'rcRotate':
+      remoteInfo = await call('remoteRotate')
+      toast('Token rotated · previous clients disconnected')
+      return render()
+    case 'copyRcUrl':
+      return copy(remoteInfo.pairUrl)
+    case 'copyRcToken':
+      return copy(remoteInfo.token)
+    case 'deliverDirect': {
+      const target = $('target').value,
+        body = $('handoff').value
+      if (sending.has('mail' + id)) return
+      sending.add('mail' + id)
+      try {
+        await call('handoffDirect', {
+          sid: id,
+          target,
+          body,
+          direct: true,
+          startIfStopped: canRun(byId(target)),
+        })
+        dlg.close()
+        if (!panes.includes(target)) await openSession(target, 'Terminal', true)
+        else await refresh()
+        toast('Sent directly to ' + cleanTitle(byId(target).title).slice(0, 38))
+      } finally {
+        sending.delete('mail' + id)
+      }
       return
     }
     case 'deliver': {

@@ -154,6 +154,7 @@ let data,
   installedSkills = [],
   skillFilter = '',
   skillQuery = '',
+  remoteInfo = { running: false, lan: false, url: '', pairUrl: '', token: '', clients: 0 },
   period = 14,
   archive = false,
   sidebar = true,
@@ -287,7 +288,7 @@ function header() {
   const work = page === 'workspace',
     g = group(),
     label = g.length === 1 ? base(g[0]) : 'Recall'
-  return `<div class="topbar flex">${!sidebar ? icon('sidebar', 'PanelLeft', 'Show sidebar') : ''}<div class="crumb flex grow">${work ? B('projects', I('FolderGit2', 16, 'purple') + '<span class="truncate">' + esc(label) + '</span>') : 'Recall'}<span class="slash">/</span><b>${navs.find((a) => a[0] === page)?.[2] || 'Settings'}</b></div>${icon('theme', theme === 'dark' ? 'Sparkles' : 'Aperture', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', 15)}${icon('sync', 'RefreshCw', 'Sync sources', 15)}
+  return `<div class="topbar flex">${!sidebar ? icon('sidebar', 'PanelLeft', 'Show sidebar') : ''}<div class="crumb flex grow">${work ? B('projects', I('FolderGit2', 16, 'purple') + '<span class="truncate">' + esc(label) + '</span>') : 'Recall'}<span class="slash">/</span><b>${navs.find((a) => a[0] === page)?.[2] || 'Settings'}</b></div>${remoteInfo?.running ? B('settings', '<i class="dot"></i>Remote', 'ctrl mini', 'Remote Control active') : ''}${icon('theme', theme === 'dark' ? 'Sparkles' : 'Aperture', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', 15)}${icon('sync', 'RefreshCw', 'Sync sources', 15)}
  ${work ? '<div class="switch">' + [1, 2, 3].map((n) => B('layout:' + n, I(['', 'Square', 'Columns2', 'Columns3'][n], 15), n === size ? 'selected' : '', n + ' pane layout · Alt+' + n)).join('') + '</div><div class="rule"></div>' : ''}
  ${primary('new', I('Plus', 16) + 'New session')}</div>`
 }
@@ -490,7 +491,24 @@ function skillsView() {
  ${list(rows, 'No matching skills')}${filtered.length > 120 ? `<p class="small block">Showing first 120 of ${fmt(filtered.length)}. Refine your search to narrow down.</p>` : ''}`
 }
 function settings() {
+  const rc = remoteInfo || {}
+  const rcBlock = `<div class="between sectionbar"><h3>Remote Control</h3><span class="flex tight">${rc.running ? '<i class="dot"></i><small>Live · ' + fmt(rc.clients || 0) + ' connected</small>' : '<small>Off</small>'}</span></div>
+ <div class="listbox decision">
+  <p class="desc">Control Claude Code, Antigravity, and Recall sessions from a browser or phone over your local network. Disabled by default; token-protected.</p>
+  <div class="flex sectionbar" style="flex-wrap:wrap">
+   <select id="rcMode" class="ctrl" aria-label="Remote bind mode"><option value="local" ${!rc.lan ? 'selected' : ''}>Localhost only (127.0.0.1)</option><option value="lan" ${rc.lan ? 'selected' : ''}>LAN (same Wi-Fi)</option></select>
+   ${rc.running ? B('rcStop', I('CircleStop', 14) + 'Stop server', 'ctrl') + B('rcRotate', I('RefreshCw', 13) + 'Rotate token', 'ctrl') : primary('rcStart', I('Play', 14) + 'Start Remote Control')}
+  </div>
+  ${
+    rc.running
+      ? `<div class="info" style="margin-top:12px"><small>URL</small><span class="grow wrap">${esc(rc.url)}</span>${B('copyRcUrl', I('Copy', 13) + 'Copy link', 'ctrl mini')}</div>
+  <div class="info"><small>Token</small><span class="grow wrap" style="font-family:var(--mono)">${esc(rc.token.slice(0, 8))}••••••••••••</span>${B('copyRcToken', I('Copy', 13) + 'Copy token', 'ctrl mini')}</div>
+  <small class="block">Anyone with the link or token can steer active sessions. Rotate the token anytime to disconnect clients.</small>`
+      : ''
+  }
+ </div>`
   return `<h1>Settings</h1><div class="between sectionbar"><h3>Appearance</h3><div class="switch">${B('setTheme:light', 'Light', theme === 'light' ? 'selected' : '')}${B('setTheme:dark', 'Dark', theme === 'dark' ? 'selected' : '')}</div></div>
+ ${rcBlock}
  <div class="between sectionbar"><h3>Local histories</h3>${B('sources', 'Save sources', 'ctrl')}</div>${list(sources())}
  <p class="small block">Turning off a source keeps previous imports.</p>
  <div class="between sectionbar"><h3>Additional sources</h3><div class="flex"><select class="ctrl" id="kind" aria-label="Format">${options(

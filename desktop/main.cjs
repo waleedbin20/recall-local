@@ -6,6 +6,7 @@ const path = require('node:path')
 const readline = require('node:readline')
 const { randomUUID } = require('node:crypto')
 const { pathToFileURL } = require('node:url')
+const { createRemoteServer } = require('./remote.cjs')
 const base = path.resolve(__dirname, '..')
 const win32 = process.platform === 'win32'
 const page = pathToFileURL(path.join(__dirname, 'index.html')).href
@@ -31,7 +32,66 @@ const vault = path.join(
   'memory.db',
 )
 const jobs = new Map(),
-  terminals = new Map()
+  terminals = new Map(),
+  termBySid = new Map(),
+  termBuffers = new Map()
+let remote = null
+function stripAnsi(s) {
+  return String(s || '').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r/g, '')
+}
+function appendBuffer(sid, chunk) {
+  const clean = stripAnsi(chunk)
+  if (!clean) return
+  termBuffers.set(sid, ((termBuffers.get(sid) || '') + clean).slice(-40000))
+  remote?.broadcast('term', { sid, text: clean })
+}
+function liveTermForSid(sid) {
+  const key = termBySid.get(sid)
+  return key && terminals.has(key) ? { key, proc: terminals.get(key) } : null
+}
+async function sendPromptToKey(key, textRaw) {
+  const term = terminals.get(key)
+  if (!term) throw Error('This process has stopped.')
+  if (typeof textRaw !== 'string' || textRaw.length > 16000) throw Error('Use up to 16,000 characters.')
+  // Preserve multi-line structure for structured handoffs via bracketed paste,
+  // while keeping single-line prompts direct for simple line editors.
+  const cleaned = textRaw
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/g, '')
+    .trim()
+  if (!cleaned) throw Error('Enter a message first.')
+  if (cleaned.includes('\n')) {
+    term.write('\x1b[200~' + cleaned + '\x1b[201~')
+  } else {
+    term.write(cleaned)
+  }
+  await new Promise((resolve) => setTimeout(resolve, cleaned.includes('\n') ? 140 : 100))
+  if (terminals.get(key) !== term) throw Error('Session closed before submission.')
+  term.write('\r')
+  setTimeout(() => {
+    if (!closing) call('sync').catch(() => {})
+  }, 2000).unref()
+  return true
+}
+async function relayHandoff({ sid, target, body, direct = false, startIfStopped = false }) {
+  const mid = await call('handoff', { sid, target, body })
+  if (direct) {
+    let live = liveTermForSid(target)
+    if (!live && startIfStopped) {
+      const launched = await openTerm({ sid: target })
+      if (launched) {
+        emit('term:started', launched)
+        await new Promise((r) => setTimeout(r, 900))
+        live = liveTermForSid(target)
+      }
+    }
+    if (!live) throw Error('Target session is not running. Message saved in its inbox.')
+    await call('seen', { sid: target, id: Number(mid) })
+    await sendPromptToKey(live.key, body)
+  }
+  remote?.broadcast('change', { sid, target, mid })
+  return { id: mid, deliveredDirect: Boolean(direct) }
+}
 let id = 0,
   child,
   win,
@@ -154,12 +214,20 @@ async function openTerm(a) {
     env: { ...process.env, TERM: 'xterm-256color', PYTHONUTF8: '1', RECALL_SESSION_ID: sid },
   })
   terminals.set(key, proc)
-  proc.onData((data) => emit('term:out', key, data))
+  termBySid.set(sid, key)
+  termBuffers.set(sid, '')
+  proc.onData((data) => {
+    emit('term:out', key, data)
+    appendBuffer(sid, data)
+  })
   proc.onExit(({ exitCode }) => {
     terminals.delete(key)
+    if (termBySid.get(sid) === key) termBySid.delete(sid)
     emit('term:exit', key, exitCode)
+    remote?.broadcast('exit', { sid, code: exitCode })
     if (!closing) call('sync').catch(() => { })
   })
+  remote?.broadcast('change', { sid })
   return { key, source, sid, cwd }
 }
 const allowed = new Set([
@@ -232,32 +300,12 @@ ipcMain.handle('rpc', async (event, method, a = {}) => {
     return true
   }
   if (method === 'launch') return openTerm(a)
-  if (method === 'prompt') {
-    const term = terminals.get(a.key)
-    if (!term) throw Error('This process has stopped.')
-    if (typeof a.text !== 'string' || a.text.length > 16000) throw Error('Use up to 16,000 characters.')
-    // Preserve multi-line structure for structured handoffs via bracketed paste,
-    // while keeping single-line prompts direct for simple line editors.
-    const cleaned = a.text
-      .replace(/\r\n?/g, '\n')
-      .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/g, '')
-      .trim()
-    if (!cleaned) throw Error('Enter a message first.')
-    if (cleaned.includes('\n')) {
-      term.write('\x1b[200~' + cleaned + '\x1b[201~')
-    } else {
-      term.write(cleaned)
-    }
-    // Separate submission from paste for interactive line editors.
-    await new Promise((resolve) => setTimeout(resolve, cleaned.includes('\n') ? 140 : 100))
-    if (terminals.get(a.key) !== term) throw Error('Session closed before submission.')
-    term.write('\r')
-    // Refresh indexed transcripts shortly after sending so Chat view stays current.
-    setTimeout(() => {
-      if (!closing) call('sync').catch(() => { })
-    }, 2000).unref()
-    return true
-  }
+  if (method === 'handoffDirect') return relayHandoff(a)
+  if (method === 'remoteStatus') return remote.status()
+  if (method === 'remoteStart') return remote.start(a)
+  if (method === 'remoteStop') return remote.stop()
+  if (method === 'remoteRotate') return remote.rotateToken()
+  if (method === 'prompt') return sendPromptToKey(a.key, a.text)
   throw Error('Unknown action')
 })
 ipcMain.on('term:action', (event, action, key, data) => {
@@ -270,6 +318,9 @@ ipcMain.on('term:action', (event, action, key, data) => {
   if (action === 'close') {
     // The user already confirmed stop. A Windows exit event may arrive after the window closes.
     terminals.delete(key)
+    for (const [sid, k] of termBySid.entries()) {
+      if (k === key) termBySid.delete(sid)
+    }
     term.kill()
   }
 })
@@ -290,6 +341,62 @@ app.whenReady().then(async () => {
   )
   session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(false))
   startEngine()
+  remote = createRemoteServer({
+    getState: async () => {
+      const h = await call('home')
+      return {
+        sessions: h.sessions.map((s) => ({
+          ...s,
+          running: Boolean(liveTermForSid(s.sid)),
+        })),
+        tools: h.tools,
+        pins: h.pins,
+        status: h.status,
+      }
+    },
+    getSession: (sid, offset) => call('session', { sid, offset }),
+    getTermOutput: (sid) => ({ sid, running: Boolean(liveTermForSid(sid)), text: termBuffers.get(sid) || '' }),
+    getDiff: (folder) => call('gitInfo', { folder }),
+    search: (query, project, source) => call('search', { query, project, source, limit: 25 }),
+    launch: async (body) => {
+      const r = await openTerm({ sid: body.sid, source: body.source, title: body.title, worktree: Boolean(body.worktree) })
+      if (!r) throw Error('Folder selection canceled.')
+      emit('term:started', r)
+      return r
+    },
+    prompt: async (body) => {
+      const live = body.key ? { key: body.key } : liveTermForSid(body.sid)
+      if (!live) throw Error('Session is not running.')
+      await sendPromptToKey(live.key, body.text)
+      return { ok: true }
+    },
+    interrupt: (body) => {
+      const live = liveTermForSid(body.sid)
+      if (!live) throw Error('Session is not running.')
+      live.proc.write('\x03')
+      return { ok: true }
+    },
+    stop: (body) => {
+      const live = liveTermForSid(body.sid)
+      if (!live) return { ok: true }
+      terminals.delete(live.key)
+      termBySid.delete(body.sid)
+      live.proc.kill()
+      emit('term:exit', live.key, 0)
+      remote?.broadcast('exit', { sid: body.sid, code: 0 })
+      return { ok: true }
+    },
+    handoff: (body) =>
+      relayHandoff({
+        sid: body.sid,
+        target: body.target,
+        body: body.body,
+        direct: Boolean(body.direct),
+        startIfStopped: Boolean(body.startIfStopped),
+      }),
+    seen: (body) => call('seen', { sid: body.sid, id: body.id }),
+    sync: () => call('sync'),
+  })
   win = new BrowserWindow({
     width: 1420,
     height: 910,
@@ -339,6 +446,7 @@ app.on('before-quit', () => {
 })
 app.on('window-all-closed', () => {
   clearInterval(timer)
+  remote?.stop().catch(() => {})
   for (const proc of terminals.values()) proc.kill()
   if (child) {
     child.stdin.end()

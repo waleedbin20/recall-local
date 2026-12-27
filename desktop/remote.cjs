@@ -1,0 +1,337 @@
+'use strict'
+const http = require('node:http')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const crypto = require('node:crypto')
+
+const COOKIE = 'recall_rc'
+const MAX_BODY = 64 * 1024
+const MAX_CLIENTS = 16
+const htmlPath = path.join(__dirname, 'remote.html')
+
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false
+  const ba = Buffer.from(a)
+  const bb = Buffer.from(b)
+  if (ba.length !== bb.length) return false
+  return crypto.timingSafeEqual(ba, bb)
+}
+
+function parseCookies(header) {
+  const out = {}
+  if (!header) return out
+  for (const part of String(header).split(';')) {
+    const idx = part.indexOf('=')
+    if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim())
+  }
+  return out
+}
+
+function lanAddress() {
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const info of list || []) {
+      if (info.family === 'IPv4' && !info.internal) return info.address
+    }
+  }
+  return '127.0.0.1'
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    const chunks = []
+    req.on('data', (c) => {
+      size += c.length
+      if (size > MAX_BODY) {
+        req.destroy()
+        reject(Object.assign(Error('Payload too large'), { status: 413 }))
+        return
+      }
+      chunks.push(c)
+    })
+    req.on('end', () => {
+      if (!chunks.length) return resolve({})
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+      } catch {
+        reject(Object.assign(Error('Invalid JSON'), { status: 400 }))
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+function sendJson(res, status, data, extraHeaders = {}) {
+  const body = JSON.stringify(data)
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    ...extraHeaders,
+  })
+  res.end(body)
+}
+
+function createRemoteServer(handlers) {
+  let server = null
+  let port = 0
+  let host = '127.0.0.1'
+  let lan = false
+  let token = crypto.randomBytes(24).toString('base64url')
+  const sessions = new Set()
+  const clients = new Set()
+  const attempts = new Map()
+
+  function status() {
+    const publicHost = lan ? lanAddress() : '127.0.0.1'
+    return {
+      running: Boolean(server),
+      host,
+      lan,
+      port,
+      url: server ? `http://${publicHost}:${port}/` : '',
+      pairUrl: server ? `http://${publicHost}:${port}/?token=${token}` : '',
+      token,
+      clients: clients.size,
+    }
+  }
+
+  function rateOk(ip) {
+    const now = Date.now()
+    const rec = attempts.get(ip) || { count: 0, until: 0 }
+    if (rec.until > now) return false
+    if (rec.until && rec.until <= now) {
+      rec.count = 0
+      rec.until = 0
+    }
+    attempts.set(ip, rec)
+    return true
+  }
+
+  function markFail(ip) {
+    const rec = attempts.get(ip) || { count: 0, until: 0 }
+    rec.count += 1
+    if (rec.count >= 8) rec.until = Date.now() + 60_000
+    attempts.set(ip, rec)
+  }
+
+  function isAuthed(req, urlObj) {
+    const auth = req.headers.authorization || ''
+    if (auth.startsWith('Bearer ') && safeEqual(auth.slice(7).trim(), token)) return true
+    const q = urlObj.searchParams.get('token')
+    if (q && safeEqual(q, token)) return true
+    const c = parseCookies(req.headers.cookie)[COOKIE]
+    if (c && sessions.has(c)) return true
+    return false
+  }
+
+  function broadcast(event, payload) {
+    if (!clients.size) return
+    const frame = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`
+    for (const res of clients) {
+      try {
+        res.write(frame)
+      } catch {
+        clients.delete(res)
+      }
+    }
+  }
+
+  async function handle(req, res) {
+    const ip = req.socket.remoteAddress || 'unknown'
+    const urlObj = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`)
+    const pathname = urlObj.pathname
+
+    if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+      const qToken = urlObj.searchParams.get('token')
+      const headers = {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy':
+          "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'",
+      }
+      if (qToken) {
+        if (!rateOk(ip)) return sendJson(res, 429, { error: 'Too many attempts. Wait a minute.' })
+        if (safeEqual(qToken, token)) {
+          const sid = crypto.randomBytes(24).toString('base64url')
+          sessions.add(sid)
+          headers['Set-Cookie'] = `${COOKIE}=${encodeURIComponent(sid)}; HttpOnly; SameSite=Strict; Path=/`
+          res.writeHead(302, { ...headers, Location: '/' })
+          res.end()
+          return
+        }
+        markFail(ip)
+      }
+      res.writeHead(200, headers)
+      res.end(fs.readFileSync(htmlPath))
+      return
+    }
+
+    if (pathname === '/api/pair' && req.method === 'POST') {
+      if (!rateOk(ip)) return sendJson(res, 429, { error: 'Too many attempts. Wait a minute.' })
+      let body
+      try {
+        body = await readJson(req)
+      } catch (e) {
+        return sendJson(res, e.status || 400, { error: e.message })
+      }
+      if (!safeEqual(String(body.token || ''), token)) {
+        markFail(ip)
+        return sendJson(res, 401, { error: 'Invalid pairing token.' })
+      }
+      const sid = crypto.randomBytes(24).toString('base64url')
+      sessions.add(sid)
+      return sendJson(
+        res,
+        200,
+        { ok: true },
+        { 'Set-Cookie': `${COOKIE}=${encodeURIComponent(sid)}; HttpOnly; SameSite=Strict; Path=/` },
+      )
+    }
+
+    if (!pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'Not found' })
+    if (!isAuthed(req, urlObj)) return sendJson(res, 401, { error: 'Unauthorized' })
+
+    if (pathname === '/api/events' && req.method === 'GET') {
+      if (clients.size >= MAX_CLIENTS) return sendJson(res, 503, { error: 'Too many remote clients' })
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      })
+      res.write(': connected\n\n')
+      clients.add(res)
+      const ping = setInterval(() => {
+        try {
+          res.write(': ping\n\n')
+        } catch {
+          clearInterval(ping)
+          clients.delete(res)
+        }
+      }, 20_000)
+      req.on('close', () => {
+        clearInterval(ping)
+        clients.delete(res)
+      })
+      return
+    }
+
+    try {
+      if (pathname === '/api/state' && req.method === 'GET') {
+        return sendJson(res, 200, await handlers.getState())
+      }
+      if (pathname.startsWith('/api/session/') && req.method === 'GET') {
+        const sid = decodeURIComponent(pathname.slice('/api/session/'.length))
+        const offset = Math.max(0, Number(urlObj.searchParams.get('offset') || 0) | 0)
+        return sendJson(res, 200, await handlers.getSession(sid, offset))
+      }
+      if (pathname.startsWith('/api/term/') && req.method === 'GET') {
+        const sid = decodeURIComponent(pathname.slice('/api/term/'.length))
+        return sendJson(res, 200, handlers.getTermOutput(sid))
+      }
+      if (pathname === '/api/diff' && req.method === 'GET') {
+        const folder = urlObj.searchParams.get('folder') || ''
+        return sendJson(res, 200, await handlers.getDiff(folder))
+      }
+      if (pathname === '/api/search' && req.method === 'GET') {
+        const query = urlObj.searchParams.get('q') || ''
+        const project = urlObj.searchParams.get('project') || ''
+        const source = urlObj.searchParams.get('source') || ''
+        return sendJson(res, 200, await handlers.search(query, project, source))
+      }
+      if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' })
+      const body = await readJson(req)
+      if (pathname === '/api/launch') {
+        return sendJson(res, 200, await handlers.launch(body))
+      }
+      if (pathname === '/api/prompt') {
+        return sendJson(res, 200, await handlers.prompt(body))
+      }
+      if (pathname === '/api/interrupt') {
+        return sendJson(res, 200, handlers.interrupt(body))
+      }
+      if (pathname === '/api/stop') {
+        return sendJson(res, 200, handlers.stop(body))
+      }
+      if (pathname === '/api/handoff') {
+        return sendJson(res, 200, await handlers.handoff(body))
+      }
+      if (pathname === '/api/seen') {
+        return sendJson(res, 200, await handlers.seen(body))
+      }
+      if (pathname === '/api/sync') {
+        return sendJson(res, 200, await handlers.sync())
+      }
+      if (pathname === '/api/logout') {
+        const c = parseCookies(req.headers.cookie)[COOKIE]
+        if (c) sessions.delete(c)
+        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0` })
+      }
+      return sendJson(res, 404, { error: 'Not found' })
+    } catch (e) {
+      return sendJson(res, e.status || 400, { error: e.message || String(e) })
+    }
+  }
+
+  async function start(opts = {}) {
+    const wantLan = Boolean(opts.lan)
+    const wantPort = Number.isInteger(opts.port) && opts.port >= 0 && opts.port <= 65535 ? opts.port : 3789
+    if (server && wantLan === lan) return status()
+    if (server) await stop()
+    lan = wantLan
+    host = lan ? '0.0.0.0' : '127.0.0.1'
+    await new Promise((resolve, reject) => {
+      const srv = http.createServer((req, res) => {
+        handle(req, res).catch((err) => {
+          if (!res.headersSent) sendJson(res, 500, { error: err.message || 'Internal error' })
+        })
+      })
+      srv.on('error', reject)
+      srv.listen(wantPort, host, () => {
+        server = srv
+        port = srv.address().port
+        resolve()
+      })
+    })
+    return status()
+  }
+
+  async function stop() {
+    for (const res of clients) {
+      try {
+        res.end()
+      } catch {}
+    }
+    clients.clear()
+    if (!server) return status()
+    const srv = server
+    server = null
+    port = 0
+    await new Promise((resolve) => srv.close(() => resolve()))
+    return status()
+  }
+
+  function rotateToken() {
+    token = crypto.randomBytes(24).toString('base64url')
+    sessions.clear()
+    for (const res of clients) {
+      try {
+        res.end()
+      } catch {}
+    }
+    clients.clear()
+    attempts.clear()
+    return status()
+  }
+
+  return { start, stop, status, rotateToken, broadcast }
+}
+
+module.exports = { createRemoteServer }

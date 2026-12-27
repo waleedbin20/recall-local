@@ -53,6 +53,47 @@ function dispose(sid) {
   t.x.dispose()
   t.host.remove()
 }
+function attachTerm(r) {
+  const { sid, key } = r
+  if (terms.has(sid) && terms.get(sid).key === key) return
+  dispose(sid)
+  const host = document.createElement('div')
+  host.className = 'term-host'
+  host.hidden = true
+  document.body.append(host)
+  const x = new Terminal({
+    cursorBlink: true,
+    fontFamily: 'Consolas, "Liberation Mono", monospace',
+    fontSize: 13,
+    lineHeight: 1.15,
+    scrollback: 5000,
+    theme: termTheme(theme),
+  })
+  const fitter = new FitAddon.FitAddon()
+  x.loadAddon(fitter)
+  const t = { ...r, x, fit: fitter, host, exited: false }
+  terms.set(sid, t)
+  workers.set(key, t)
+  x.open(host)
+  x.onData((text) => api.term('write', key, text))
+  x.onResize((dim) => api.term('resize', key, dim))
+  host.addEventListener('mousedown', () => selectPane(sid))
+  if (early.has(key)) {
+    x.write(early.get(key))
+    early.delete(key)
+  }
+  if (earlyExit.has(key)) {
+    const code = earlyExit.get(key)
+    earlyExit.delete(key)
+    exited(key, code)
+  }
+  return { t, host, x }
+}
+api.onStarted?.((r) => {
+  if (!r?.sid || !r?.key) return
+  attachTerm(r)
+  refresh().catch(fail)
+})
 async function launch(args) {
   if (launching) return
   if (args.sid && live(args.sid)) {
@@ -63,42 +104,12 @@ async function launch(args) {
   try {
     const r = await call('launch', args)
     if (!r) return
-    const { sid, key } = r
-    dispose(sid)
-    const host = document.createElement('div')
-    host.className = 'term-host'
-    host.hidden = true
-    document.body.append(host)
-    const x = new Terminal({
-      cursorBlink: true,
-      fontFamily: 'Consolas, "Liberation Mono", monospace',
-      fontSize: 13,
-      lineHeight: 1.15,
-      scrollback: 5000,
-      theme: termTheme(theme),
-    })
-    const fitter = new FitAddon.FitAddon()
-    x.loadAddon(fitter)
-    const t = { ...r, x, fit: fitter, host, exited: false }
-    terms.set(sid, t)
-    workers.set(key, t)
-    x.open(host)
-    x.onData((text) => api.term('write', key, text))
-    x.onResize((dim) => api.term('resize', key, dim))
-    host.addEventListener('mousedown', () => selectPane(sid))
-    if (early.has(key)) {
-      x.write(early.get(key))
-      early.delete(key)
-    }
-    if (earlyExit.has(key)) {
-      const code = earlyExit.get(key)
-      earlyExit.delete(key)
-      exited(key, code)
-    }
+    const attached = attachTerm(r)
+    const { sid } = r
     tabs.set(sid, 'Terminal')
     if (!panes.includes(sid) && panes.length === size && size < 3) size++
     await openSession(sid)
-    if (!host.hidden) x.focus()
+    if (attached && !attached.host.hidden) attached.x.focus()
   } finally {
     launching = false
   }
@@ -400,11 +411,6 @@ function grow(el) {
 async function refresh() {
   const version = ++epoch
   const state = await call('home')
-  if (page === 'skills' && !installedSkills.length) {
-    try {
-      installedSkills = await call('skills')
-    } catch {}
-  }
   if (version !== epoch) return
   const valid = panes.filter((id) => state.sessions.some((s) => s.sid === id)).slice(0, size)
   const info = new Map()
@@ -427,6 +433,11 @@ async function refresh() {
     choices = all.filter((g) =>
       g.items.some((x) => (!tool || x.source === tool) && (!query.trim() || hits.some((h) => h.id === x.id))),
     )
+  }
+  if (page === 'settings') {
+    try {
+      remoteInfo = await call('remoteStatus')
+    } catch {}
   }
   if (page === 'skills' && !installedSkills.length) {
     try {

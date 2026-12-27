@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Recall Remote</title>
+  <style>
+    :root {
+      --canvas: #f4f4f6; --side: #f9f9fb; --surface: #ffffff; --well: #f6f6f9;
+      --line: #e2e2e8; --main: #18181d; --mute: #5a5a68; --accent: #5e4ae3;
+      --green: #16794f; --amber: #9e6412; --red: #b91c1c;
+    }
+    [data-theme="dark"] {
+      --canvas: #111114; --side: #141417; --surface: #19191d; --well: #141417;
+      --line: #303036; --main: #f0f0f3; --mute: #a4a4b0; --accent: #b4a5ff;
+      --green: #6bd5a4; --amber: #ebbb76; --red: #f06e6e;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--canvas); color: var(--main); }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    .app { display: grid; grid-template-columns: 310px 1fr; height: 100%; }
+    .side { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+    .top { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+    .top h1 { margin: 0; font-size: 16px; font-weight: 650; }
+    .list { flex: 1; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+    .item { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 9px 10px; border-radius: 9px; border: 1px solid transparent; background: transparent; cursor: pointer; }
+    .item:hover { background: var(--well); }
+    .item.active { background: var(--surface); border-color: var(--accent); }
+    .row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .muted { font-size: 12px; color: var(--mute); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mute); flex: none; }
+    .dot.live { background: var(--green); }
+    .dot.mail { background: var(--amber); }
+    .badge { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--well); border: 1px solid var(--line); color: var(--mute); }
+    .main { display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
+    .tabs { display: flex; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--line); align-items: center; flex-wrap: wrap; }
+    .btn { padding: 6px 11px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-size: 12.5px; font-weight: 500; }
+    .btn:hover { background: var(--well); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    [data-theme="dark"] .btn.primary { color: #1a1430; }
+    .btn.tab.on { background: var(--well); border-color: var(--accent); color: var(--main); }
+    .btn.danger { color: var(--red); }
+    .body { flex: 1; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+    .msg { padding: 10px 13px; border-radius: 11px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 78ch; }
+    .msg.user { align-self: flex-end; background: var(--well); }
+    .term { background: var(--well); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: 12px/1.45 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; flex: 1; overflow: auto; }
+    .compose { padding: 12px 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; background: var(--side); }
+    .compose textarea { width: 100%; min-height: 54px; max-height: 150px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); resize: vertical; }
+    .search { margin: 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); width: calc(100% - 16px); }
+    .card { max-width: 380px; margin: 14vh auto; padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .card input { padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--well); }
+    .err { color: var(--red); font-size: 12.5px; }
+    .toast { position: fixed; top: 12px; right: 12px; background: var(--main); color: var(--canvas); padding: 8px 13px; border-radius: 8px; font-size: 12.5px; z-index: 9; }
+    .d-add { color: var(--green); } .d-del { color: var(--red); } .d-hunk { color: var(--accent); }
+    dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--main); width: min(500px, 94vw); padding: 16px; }
+    dialog::backdrop { background: rgba(0,0,0,0.4); }
+    dialog select, dialog textarea { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--well); margin: 6px 0 12px; }
+    .back { display: none; }
+    @media (max-width: 760px) {
+      .app { grid-template-columns: 1fr; }
+      .app.detail .side { display: none; }
+      .app:not(.detail) .main { display: none; }
+      .back { display: inline-flex; }
+    }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<dialog id="dlg"></dialog>
+<script>
+'use strict'
+const $ = (id) => document.getElementById(id)
+const esc = (s) => String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let state = null, sel = '', tab = 'chat', detail = null, termText = '', diff = null, filter = '', theme = localStorage.getItem('rc.theme') || 'light', es = null, authed = true, toastTimer = null
+document.documentElement.dataset.theme = theme
+
+function toast(msg) {
+  let el = document.querySelector('.toast')
+  if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el) }
+  el.textContent = msg
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => el.remove(), 2600)
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    ...opts,
+  })
+  if (res.status === 401) { authed = false; render(); throw Error('Unauthorized') }
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw Error(data.error || ('HTTP ' + res.status))
+  return data
+}
+
+function connectEvents() {
+  if (es) es.close()
+  es = new EventSource('/api/events')
+  es.addEventListener('term', (e) => {
+    const p = JSON.parse(e.data)
+    if (p.sid === sel && tab === 'term') {
+      termText = (termText + p.text).slice(-40000)
+      const pre = $('termPre')
+      if (pre) { pre.textContent = termText; pre.scrollTop = pre.scrollHeight }
+    }
+  })
+  es.addEventListener('change', () => { loadState().catch(() => {}) })
+  es.addEventListener('exit', () => { loadState().catch(() => {}) })
+}
+
+async function loadState() {
+  state = await api('/api/state')
+  authed = true
+  if (sel && state.sessions.some(s => s.sid === sel)) {
+    detail = await api('/api/session/' + encodeURIComponent(sel))
+    if (tab === 'term') termText = (await api('/api/term/' + encodeURIComponent(sel))).text || ''
+    if (tab === 'diff' && detail.folder) diff = await api('/api/diff?folder=' + encodeURIComponent(detail.folder))
+  }
+  render()
+}
+
+async function selectSession(sid, nextTab) {
+  sel = sid
+  const s = state.sessions.find(x => x.sid === sid)
+  tab = nextTab || (s?.running ? 'term' : 'chat')
+  detail = await api('/api/session/' + encodeURIComponent(sid))
+  if (tab === 'term') termText = (await api('/api/term/' + encodeURIComponent(sid))).text || ''
+  if (tab === 'diff' && detail.folder) diff = await api('/api/diff?folder=' + encodeURIComponent(detail.folder))
+  render()
+}
+
+function openHandoff() {
+  if (!state || !sel) return
+  const others = state.sessions.filter(s => s.sid !== sel).sort((a,b) => (b.running?1:0)-(a.running?1:0))
+  const dlg = $('dlg')
+  dlg.innerHTML = `<h3 style="margin:0 0 8px">Send message to another session</h3>
+    <label class="muted">Target session</label>
+    <select id="hoTarget">${others.map(o => `<option value="${esc(o.sid)}">${o.running?'● ':''}${esc(o.source)} · ${esc(o.title)}</option>`).join('')}</select>
+    <label class="muted">Message</label>
+    <textarea id="hoBody" rows="5" placeholder="Write handoff or instruction…">${esc(($('draft')?.value)||'')}</textarea>
+    <div class="row" style="justify-content:flex-end;gap:8px">
+      <button class="btn" onclick="dlg.close()">Cancel</button>
+      <button class="btn" id="hoInbox">To inbox</button>
+      <button class="btn primary" id="hoDirect">Send directly</button>
+    </div>`
+  dlg.showModal()
+  $('hoInbox').onclick = () => doHandoff(false)
+  $('hoDirect').onclick = () => doHandoff(true)
+}
+
+async function doHandoff(direct) {
+  const target = $('hoTarget').value, body = $('hoBody').value.trim()
+  if (!body) return toast('Enter a message first')
+  try {
+    await api('/api/handoff', { method: 'POST', body: JSON.stringify({ sid: sel, target, body, direct }) })
+    $('dlg').close()
+    toast(direct ? 'Sent directly to target session' : 'Delivered to inbox')
+    await loadState()
+  } catch (e) { toast(e.message) }
+}
+
+function render() {
+  const root = $('root')
+  if (!authed) {
+    root.innerHTML = `<form class="card" id="pairForm">
+      <h2 style="margin:0">Recall Remote</h2>
+      <div class="muted">Enter the pairing token from Recall Desktop → Settings → Remote Control.</div>
+      <input id="tok" type="password" placeholder="Pairing token" autocomplete="off" required />
+      <div class="err" id="pairErr"></div>
+      <button class="btn primary" type="submit">Connect</button>
+    </form>`
+    $('pairForm').onsubmit = async (e) => {
+      e.preventDefault()
+      try {
+        await api('/api/pair', { method: 'POST', body: JSON.stringify({ token: $('tok').value.trim() }) })
+        connectEvents()
+        await loadState()
+      } catch (err) { $('pairErr').textContent = err.message }
+    }
+    return
+  }
+  if (!state) { root.innerHTML = '<div class="card">Connecting to Recall…</div>'; return }
+  const q = filter.trim().toLowerCase()
+  const list = state.sessions.filter(s => !q || (s.title + ' ' + s.source + ' ' + s.project).toLowerCase().includes(q))
+  const cur = state.sessions.find(s => s.sid === sel)
+  let bodyHTML = '<div class="muted">Select a Claude Code, Antigravity, or Recall session to control it remotely.</div>'
+  if (cur && detail) {
+    if (tab === 'term') {
+      bodyHTML = `<pre class="term" id="termPre">${esc(termText || 'No live output yet.')}</pre>`
+    } else if (tab === 'diff') {
+      const files = diff?.files?.map(f => `<div class="muted">${esc(f.status)} ${esc(f.path)}</div>`).join('') || '<div class="muted">Clean working tree.</div>'
+      const d = (diff?.diff || '').split('\n').map(l => {
+        const c = l.startsWith('+') && !l.startsWith('+++') ? 'd-add' : l.startsWith('-') && !l.startsWith('---') ? 'd-del' : l.startsWith('@@') ? 'd-hunk' : ''
+        return c ? `<span class="${c}">${esc(l)}</span>` : esc(l)
+      }).join('\n')
+      bodyHTML = `<div class="row"><span class="badge">${esc(diff?.branch || 'HEAD')}</span><span class="muted">${diff?.files?.length || 0} changed</span></div><div>${files}</div>${d ? `<pre class="term">${d}</pre>` : ''}`
+    } else if (tab === 'inbox') {
+      bodyHTML = detail.mail.length ? detail.mail.map(m => `<div class="msg"><div class="row"><b class="grow">From ${esc(m.sender_name || m.sender)}</b><span class="muted">${esc((m.at||'').slice(0,16).replace('T',' '))}</span></div><div style="margin:6px 0">${esc(m.body)}</div><div class="row" style="gap:6px">${cur.running ? `<button class="btn primary" data-send-mail="${m.id}">Send to session</button>` : ''}<button class="btn" data-seen-mail="${m.id}">${m.seen?'Reviewed':'Mark seen'}</button></div></div>`).join('') : '<div class="muted">No handoffs yet.</div>'
+    } else {
+      bodyHTML = detail.messages.map(m => `<div class="msg ${m.role==='user'?'user':''}"><div class="muted" style="margin-bottom:4px">${m.role==='user'?'You':esc(cur.source)} · ${esc((m.at||'').slice(0,16).replace('T',' '))}</div>${esc(m.body)}</div>`).join('') || '<div class="muted">No indexed messages yet.</div>'
+    }
+  }
+  root.innerHTML = `<div class="app ${sel?'detail':''}">
+    <aside class="side">
+      <div class="top"><h1>Recall Remote</h1><div class="row"><button class="btn" id="themeBtn">${theme==='dark'?'Light':'Dark'}</button><button class="btn" id="syncBtn">Sync</button></div></div>
+      <input class="search" id="searchBox" placeholder="Filter sessions…" value="${esc(filter)}" />
+      <div class="list">${list.slice(0,150).map(s => `<button class="item ${s.sid===sel?'active':''}" data-sid="${esc(s.sid)}">
+        <div class="row"><span class="dot ${s.unread?'mail':s.running?'live':''}"></span><b class="grow">${esc(s.title)}</b></div>
+        <div class="row muted"><span class="grow">${esc(s.source)}${s.project?' · '+esc(s.project.split(/[\\/]/).pop()):''}</span>${s.running?'<span class="badge">Live</span>':''}${s.unread?`<span class="badge">${s.unread} mail</span>`:''}</div>
+      </button>`).join('')}</div>
+    </aside>
+    <main class="main">
+      ${cur ? `<div class="top">
+        <div class="row grow"><button class="btn back" id="backBtn">←</button><div class="grow"><b>${esc(cur.title)}</b><div class="muted">${esc(cur.source)} · ${cur.running?'Running':'Stopped'}</div></div></div>
+        <div class="row">${cur.running ? `<button class="btn" id="intBtn">Interrupt</button><button class="btn danger" id="stopBtn">Stop</button>` : `<button class="btn primary" id="startBtn">${cur.native?'Resume':'Start'}</button>`}</div>
+      </div>
+      <div class="tabs">
+        ${['chat','term','diff','inbox'].map(t => `<button class="btn tab ${tab===t?'on':''}" data-tab="${t}">${t[0].toUpperCase()+t.slice(1)}${t==='inbox'&&cur.unread?' ('+cur.unread+')':''}</button>`).join('')}
+        <span class="grow"></span>
+        <button class="btn" id="hoBtn">Hand off →</button>
+      </div>` : '<div class="top"><span class="muted">Recall Remote Control</span></div>'}
+      <div class="body" id="body">${bodyHTML}</div>
+      ${cur ? `<div class="compose">
+        <textarea id="draft" placeholder="${cur.running?'Send prompt to '+cur.source+'…':'Resume session or draft a handoff…'}"></textarea>
+        <div class="row" style="justify-content:flex-end;gap:8px">
+          <button class="btn" id="hoBtn2">Send to other session</button>
+          <button class="btn primary" id="sendBtn">${cur.running?'Send':'Resume & Send'}</button>
+        </div>
+      </div>` : ''}
+    </main>
+  </div>`
+  $('themeBtn').onclick = () => { theme = theme==='dark'?'light':'dark'; document.documentElement.dataset.theme = theme; localStorage.setItem('rc.theme', theme); render() }
+  $('syncBtn').onclick = async () => { try { await api('/api/sync', { method: 'POST' }); toast('Sync started'); setTimeout(loadState, 1500) } catch (e) { toast(e.message) } }
+  $('searchBox').oninput = (e) => { filter = e.target.value; render(); const el=$('searchBox'); el.focus(); el.setSelectionRange(filter.length,filter.length) }
+  document.querySelectorAll('[data-sid]').forEach(b => b.onclick = () => selectSession(b.dataset.sid))
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => selectSession(sel, b.dataset.tab))
+  if ($('backBtn')) $('backBtn').onclick = () => { sel = ''; render() }
+  if ($('hoBtn')) $('hoBtn').onclick = openHandoff
+  if ($('hoBtn2')) $('hoBtn2').onclick = openHandoff
+  if ($('startBtn')) $('startBtn').onclick = async () => { try { await api('/api/launch', { method: 'POST', body: JSON.stringify({ sid: sel }) }); toast('Session started'); await selectSession(sel, 'term') } catch (e) { toast(e.message) } }
+  if ($('intBtn')) $('intBtn').onclick = async () => { try { await api('/api/interrupt', { method: 'POST', body: JSON.stringify({ sid: sel }) }); toast('Sent Ctrl+C') } catch (e) { toast(e.message) } }
+  if ($('stopBtn')) $('stopBtn').onclick = async () => { if (!confirm('Stop this session?')) return; try { await api('/api/stop', { method: 'POST', body: JSON.stringify({ sid: sel }) }); toast('Stopped'); await loadState() } catch (e) { toast(e.message) } }
+  if ($('sendBtn')) $('sendBtn').onclick = async () => {
+    const text = $('draft').value.trim()
+    if (!text) return toast('Enter a message first')
+    try {
+      if (!cur.running) await api('/api/launch', { method: 'POST', body: JSON.stringify({ sid: sel }) })
+      await api('/api/prompt', { method: 'POST', body: JSON.stringify({ sid: sel, text }) })
+      $('draft').value = ''
+      toast('Sent to ' + cur.source)
+      await selectSession(sel, 'term')
+    } catch (e) { toast(e.message) }
+  }
+  document.querySelectorAll('[data-send-mail]').forEach(b => b.onclick = async () => {
+    const m = detail.mail.find(x => String(x.id) === b.dataset.sendMail)
+    if (!m) return
+    try {
+      await api('/api/seen', { method: 'POST', body: JSON.stringify({ sid: sel, id: m.id }) })
+      await api('/api/prompt', { method: 'POST', body: JSON.stringify({ sid: sel, text: m.body }) })
+      toast('Sent mail to session')
+      await selectSession(sel, 'term')
+    } catch (e) { toast(e.message) }
+  })
+  document.querySelectorAll('[data-seen-mail]').forEach(b => b.onclick = async () => {
+    try { await api('/api/seen', { method: 'POST', body: JSON.stringify({ sid: sel, id: Number(b.dataset.seenMail) }) }); await loadState() } catch (e) { toast(e.message) }
+  })
+  const pre = $('termPre'); if (pre) pre.scrollTop = pre.scrollHeight
+}
+
+loadState().then(connectEvents).catch(() => {})
+</script>
+</body>
+</html>
