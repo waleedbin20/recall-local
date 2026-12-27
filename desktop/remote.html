@@ -312,6 +312,8 @@ let view = 'sessions' // sessions | approvals | search
 let sel = ''
 let tab = 'live' // live | diff | inbox | info
 let filter = 'all'
+let projectFilter = ''
+let showSubagents = false
 let q = ''
 let detail = null
 let diff = null
@@ -516,28 +518,35 @@ function updateFeedOnly() {
 }
 
 function openNewModal() {
-  const pins = state?.pins || []
+  const allProjects = state?.projects || state?.pins || []
+  const refSessions = (state?.sessions || []).filter((s) => !s.archived && !s.subagent).slice(0, 60)
   const dlg = $('dlg')
-  dlg.innerHTML = `<h3 style="margin:0 0 10px">New Session</h3>
+  dlg.innerHTML = `<h3 style="margin:0 0 10px">New Isolated Session</h3>
+    <div class="muted" style="margin-bottom:10px">Always starts a brand-new session — never reuses an existing one.</div>
     <label class="muted">Agent</label>
     <select id="newSrc">
       <option value="antigravity">Antigravity (ACP Live)</option>
       <option value="claude">Claude Code (stream-json)</option>
     </select>
-    <label class="muted">Project folder (optional)</label>
+    <label class="muted">Project folder</label>
     <select id="newFolder">
-      ${pins.map((p) => `<option value="${esc(p)}">${esc(base(p))} (${esc(p)})</option>`).join('')}
-      <option value="">Default home folder</option>
+      <option value="" selected>No project (isolated brand-new)</option>
+      ${allProjects.map((p) => `<option value="${esc(p)}">${esc(base(p))} (${esc(p)})</option>`).join('')}
     </select>
-    <label class="muted">Title (optional)</label>
+    <label class="muted">Session name (optional)</label>
     <input type="text" id="newTitle" placeholder="e.g. Fix checkout flow" />
+    <label class="muted">Connect context from existing session (optional)</label>
+    <select id="newRef">
+      <option value="" selected>None — start completely fresh</option>
+      ${refSessions.map((s) => `<option value="${esc(s.sid)}">${s.pinned ? '★ ' : ''}${esc(s.source)} · ${esc(stripXml(s.title).slice(0, 50))}</option>`).join('')}
+    </select>
     <label class="row" style="gap:8px;margin-bottom:14px;cursor:pointer">
       <input type="checkbox" id="newWt" style="width:18px;height:18px" />
       <span>Isolate in Git worktree</span>
     </label>
     <div class="row" style="justify-content:flex-end;gap:8px">
       <button class="btn" id="dlgCancel">Cancel</button>
-      <button class="btn primary lg" id="dlgCreate">Start session</button>
+      <button class="btn primary lg" id="dlgCreate">Start fresh session</button>
     </div>`
   dlg.showModal()
   $('dlgCancel').onclick = () => dlg.close()
@@ -549,11 +558,12 @@ function openNewModal() {
           source: $('newSrc').value,
           folder: $('newFolder').value,
           title: $('newTitle').value,
+          refSid: $('newRef').value,
           worktree: $('newWt').checked,
         }),
       })
       dlg.close()
-      toast('Session started')
+      toast('Brand-new session started')
       await refreshState()
       await openSession(r.sid, 'live')
     } catch (e) { toast(e.message) }
@@ -645,10 +655,13 @@ function renderSideContent() {
       <div class="list">${searchHits.length ? searchHits.map((h) => `<button class="card-row" data-sid="${esc(h.sid)}"><div class="badge-ico ${esc(h.source)}">${h.source === 'claude' ? 'CL' : 'AG'}</div><div class="grow"><div class="faint">${esc(h.source)} · ${esc(base(h.project))} · ${shortTime(h.at)}</div><div class="muted" style="color:var(--main);margin-top:2px">${esc((h.body || '').slice(0, 160))}</div></div></button>`).join('') : `<div class="muted" style="padding:24px;text-align:center">Semantic search across all Claude Code & Antigravity sessions.</div>`}</div>`
   }
   const term = q.trim().toLowerCase()
+  const allProjects = state.projects || state.pins || []
   const filtered = state.sessions.filter((s) => {
+    if (!showSubagents && s.subagent && !s.pinned && !s.running) return false
+    if (projectFilter && s.project !== projectFilter) return false
     if (filter === 'live' && !s.running) return false
     if (filter === 'approvals' && !(s.runtime?.pendingApprovals)) return false
-    if (filter === 'pinned' && !state.pins.includes(s.project)) return false
+    if (filter === 'pinned' && !s.pinned && !state.pins.includes(s.project)) return false
     if (filter === 'claude' && s.source !== 'claude') return false
     if (filter === 'antigravity' && s.source !== 'antigravity') return false
     if (filter === 'mail' && !s.unread) return false
@@ -656,16 +669,24 @@ function renderSideContent() {
     return true
   })
   const liveNow = filtered.filter((s) => s.running)
-  const rest = filtered.filter((s) => !s.running).slice(0, 120)
+  const pinnedNow = filtered.filter((s) => s.pinned && !s.running)
+  const rest = filtered.filter((s) => !s.running && !s.pinned).slice(0, 120)
   return `<div class="search-wrap"><input class="search" id="searchBox" placeholder="Search sessions or projects…" value="${esc(q)}" /></div>
+    <div class="search-wrap" style="padding-top:0">
+      <select id="projSelect" class="search" style="font-size:14px">
+        <option value="">All projects (${allProjects.length})</option>
+        ${allProjects.map((p) => `<option value="${esc(p)}" ${projectFilter === p ? 'selected' : ''}>${esc(base(p))}</option>`).join('')}
+      </select>
+    </div>
     <div class="chips">${[
       ['all', 'All'], ['live', 'Live'], ['approvals', 'Approvals'], ['pinned', 'Pinned'],
       ['claude', 'Claude'], ['antigravity', 'Antigravity'], ['mail', 'Mail'],
-    ].map(([k, t]) => `<button class="chip ${filter === k ? 'on' : ''}" data-filter="${k}">${t}</button>`).join('')}</div>
+    ].map(([k, t]) => `<button class="chip ${filter === k ? 'on' : ''}" data-filter="${k}">${t}</button>`).join('')}<button class="chip ${showSubagents ? 'on' : ''}" id="subToggle">Subagents</button></div>
     <div class="list">
       ${liveNow.length ? `<div class="sec-title">Live now (${liveNow.length})</div>${liveNow.map(renderSessionCard).join('')}` : ''}
-      <div class="sec-title">Sessions (${rest.length})</div>
-      ${rest.length ? rest.map(renderSessionCard).join('') : `<div class="muted" style="padding:20px;text-align:center">No matching sessions.</div>`}
+      ${pinnedNow.length ? `<div class="sec-title">Pinned (${pinnedNow.length})</div>${pinnedNow.map(renderSessionCard).join('')}` : ''}
+      <div class="sec-title">Conversations (${rest.length})</div>
+      ${rest.length ? rest.map(renderSessionCard).join('') : `<div class="muted" style="padding:20px;text-align:center">No matching conversations.</div>`}
     </div>`
 }
 
@@ -778,6 +799,8 @@ function render() {
   if ($('mobNewBtn')) $('mobNewBtn').onclick = openNewModal
   document.querySelectorAll('[data-view]').forEach((b) => b.onclick = () => { view = b.dataset.view; render() })
   document.querySelectorAll('[data-filter]').forEach((b) => b.onclick = () => { filter = b.dataset.filter; render() })
+  if ($('projSelect')) $('projSelect').onchange = (e) => { projectFilter = e.target.value; render() }
+  if ($('subToggle')) $('subToggle').onclick = () => { showSubagents = !showSubagents; render() }
   document.querySelectorAll('[data-sid]').forEach((b) => b.onclick = () => openSession(b.dataset.sid))
   document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => openSession(sel, b.dataset.tab))
   if ($('searchBox')) $('searchBox').oninput = (e) => { q = e.target.value; render(); const el = $('searchBox'); el.focus(); el.setSelectionRange(q.length, q.length) }

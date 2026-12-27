@@ -197,15 +197,19 @@ async function openTerm(a) {
     argv = []
   if (!local && (!path.isAbsolute(tool.cli) || path.dirname(cmd) === process.cwd() || !fs.existsSync(cmd)))
     throw Error('Check your CLI installation.')
-  let cwd = local ? path.dirname(vault) : record?.folder
+  let cwd = local ? path.dirname(vault) : (record?.folder || a.folder || '')
   if (win32 && cwd && /^[\\/]{2}/.test(cwd)) cwd = null
   if (!cwd || !path.isAbsolute(cwd) || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
-    const picked = await dialog.showOpenDialog(win, {
-      title: 'Choose a trusted project folder',
-      properties: ['openDirectory'],
-    })
-    if (picked.canceled) return null
-    cwd = picked.filePaths[0]
+    if (a.isolated) {
+      cwd = process.env.USERPROFILE || process.env.HOME || path.dirname(vault)
+    } else {
+      const picked = await dialog.showOpenDialog(win, {
+        title: 'Choose a trusted project folder',
+        properties: ['openDirectory'],
+      })
+      if (picked.canceled) return null
+      cwd = picked.filePaths[0]
+    }
   }
   if (!local && a.worktree && !record?.native) {
     const wt = await call('createWorktree', { folder: cwd, title: String(a.title || '') })
@@ -278,6 +282,7 @@ const allowed = new Set([
   'decisions',
   'confirm',
   'pin',
+  'pinSession',
   'project',
   'instructions',
   'archive',
@@ -445,6 +450,7 @@ app.whenReady().then(async () => {
       const h = await call('home')
       const activeMap = providers.listActive()
       const health = await providers.probeHealth(false)
+      const projectList = [...new Set([...h.pins, ...h.sessions.map((s) => s.project).filter(Boolean)])]
       return {
         sessions: h.sessions.map((s) => {
           const rt = activeMap[s.sid] || null
@@ -456,6 +462,7 @@ app.whenReady().then(async () => {
             ptyLive,
           }
         }),
+        projects: projectList,
         providers: health,
         approvals: providers.getPendingApprovals(),
         tools: h.tools,
@@ -479,14 +486,21 @@ app.whenReady().then(async () => {
     create: async (body) => {
       const source = body.source
       if (!['claude', 'antigravity'].includes(source)) throw Error('Choose Claude Code or Antigravity.')
-      const h = await call('home')
-      let folder = body.folder && fs.existsSync(body.folder) ? body.folder : (h.pins[0] || process.env.USERPROFILE || process.env.HOME)
-      if (body.worktree && folder) {
-        const wt = await call('createWorktree', { folder, title: String(body.title || '') })
+      let folder = body.folder && fs.existsSync(body.folder) ? body.folder : (process.env.USERPROFILE || process.env.HOME)
+      if (body.worktree && body.folder && fs.existsSync(body.folder)) {
+        const wt = await call('createWorktree', { folder: body.folder, title: String(body.title || '') })
         folder = wt.path
       }
       const sid = await call('room', { source, folder, title: String(body.title || '') })
       const run = await providers.start({ sid, source, cwd: folder, native: '', origin: '', title: String(body.title || '') })
+      if (body.refSid && body.refSid !== sid) {
+        try {
+          const ctx = await call('context', { sid: body.refSid })
+          const refRec = await call('session', { sid: body.refSid })
+          const note = `Connected reference from ${refRec?.label || body.refSid}\nProject: ${ctx.project || '—'}\nInstructions: ${ctx.instructions || '—'}`
+          await call('handoff', { sid: body.refSid, target: sid, body: note.slice(0, 4000) })
+        } catch {}
+      }
       remote?.broadcast('change', { sid })
       return { sid, source, folder, runtime: run }
     },

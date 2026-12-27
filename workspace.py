@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import adapters
 import memory
 import semantic
@@ -191,28 +192,138 @@ def _normalize_project(folder):
     return os.path.normcase(m[0]) if m else os.path.normcase(norm)
 
 
+def _ensure_detail_cols(db):
+    cols={r[1] for r in db.execute('PRAGMA table_info(details)')}
+    for name,defn in [('pinned_session','INTEGER DEFAULT 0'),('is_subagent','INTEGER DEFAULT 0')]:
+        if name not in cols:
+            db.execute(f'ALTER TABLE details ADD COLUMN {name} {defn}')
+
+
+def _decode_file_uri(uris_raw):
+    try:
+        arr=json.loads(uris_raw) if isinstance(uris_raw,str) else (uris_raw or [])
+    except ValueError:
+        return ''
+    from urllib.parse import unquote, urlparse
+    for u in arr:
+        if isinstance(u,str) and u.lower().startswith('file:'):
+            parsed=urlparse(u)
+            p=unquote(parsed.path or '')
+            if os.name=='nt' and re.match(r'^/[a-zA-Z]:',p):
+                p=p[1:]
+            p=os.path.normpath(p)
+            if p and os.path.isabs(p):
+                return p
+    return ''
+
+
+def ag_metadata_map():
+    """Read Antigravity exact titles, pinned flags, workspace_uris, and subagent flags."""
+    home=Path.home()
+    meta={}
+    for prod in ('antigravity','antigravity-ide','antigravity-cli'):
+        dbp=home/'.gemini'/prod/'conversation_summaries.db'
+        if dbp.is_file():
+            try:
+                sdb=sqlite3.connect(dbp.as_uri()+'?mode=ro',uri=True)
+                for cid,title,preview,uris,pinned,sub in sdb.execute(
+                    'SELECT conversation_id,title,preview,workspace_uris,pinned,non_top_level FROM conversation_summaries'
+                ):
+                    if not cid:
+                        continue
+                    cur=meta.setdefault(str(cid),{'title':'','folder':'','pinned':False,'sub':False})
+                    best=(title or '').strip() or (preview or '').strip()
+                    if best and not cur['title']:
+                        cur['title']=best
+                    if uris and not cur['folder']:
+                        cur['folder']=_decode_file_uri(uris)
+                    if pinned:
+                        cur['pinned']=True
+                    if sub:
+                        cur['sub']=True
+                sdb.close()
+            except Exception:
+                pass
+        ann=home/'.gemini'/prod/'annotations'
+        if ann.is_dir():
+            for f in ann.glob('*.pbtxt'):
+                cid=f.stem
+                try:
+                    txt=f.read_text(encoding='utf-8',errors='replace')
+                except OSError:
+                    continue
+                cur=meta.setdefault(cid,{'title':'','folder':'','pinned':False,'sub':False})
+                mt=re.search(r'title:\s*"((?:\\.|[^"])*)"',txt)
+                if mt:
+                    cur['title']=mt.group(1).replace('\\"','"').strip()
+                if re.search(r'\bpinned:\s*true\b',txt):
+                    cur['pinned']=True
+    return meta
+
+
+def refresh_ag_meta(db):
+    """Apply latest Antigravity titles, pinned flags, workspaces, and subagent markers to existing rows."""
+    _ensure_detail_cols(db)
+    meta=ag_metadata_map()
+    if not meta:
+        return 0
+    updated=0
+    rows=db.execute("SELECT d.sid,d.native,d.folder,d.project,d.label,d.custom,d.pinned_session,d.is_subagent FROM details d JOIN sessions s USING(sid) WHERE s.source='antigravity'").fetchall()
+    with db:
+        for r in rows:
+            info=meta.get(r['native'])
+            if not info:
+                continue
+            new_label=adapters.clean(info['title'])[:115] if info['title'] else r['label']
+            new_folder=r['folder'] or info['folder']
+            new_proj=r['project'] if r['custom'] else (_normalize_project(new_folder) if new_folder else r['project'])
+            new_pin=1 if info['pinned'] else int(r['pinned_session'] or 0)
+            new_sub=1 if info['sub'] else 0
+            if (new_label,new_folder,new_proj,new_pin,new_sub)!=(r['label'],r['folder'],r['project'],int(r['pinned_session'] or 0),int(r['is_subagent'] or 0)):
+                db.execute('UPDATE details SET label=?,folder=?,project=?,pinned_session=?,is_subagent=? WHERE sid=?',
+                           (new_label,new_folder,new_proj,new_pin,new_sub,r['sid']))
+                updated+=1
+    return updated
+
+
 def record(db,source,path,sid,native,title,rows):
+    _ensure_detail_cols(db)
     folder,model,usage,skills,custom_title=metadata(path,source)
     if not isinstance(folder,str):
         folder=''
+    ag_info=ag_metadata_map().get(native,{}) if source=='antigravity' else {}
+    if source=='antigravity' and ag_info.get('folder') and not folder:
+        folder=ag_info['folder']
     project=_normalize_project(folder)
     first=next((adapters.strip_wrappers(r[3]) for r in rows if r[1]=='user'),'')
     for _,role,_,body in rows:
         if role=='user':
             skills.update(re.findall(r'(?m)^\$([a-z][\w-]{1,60})\b',body))
-    label=custom_title if (source=='claude' and custom_title) else (title if source=='chatgpt' else (first or title))
+    if source=='claude' and custom_title:
+        label=custom_title
+    elif source=='antigravity' and ag_info.get('title'):
+        label=ag_info['title']
+    elif source=='chatgpt':
+        label=title
+    else:
+        label=first or title
     label=' '.join(label.split())[:115]
-    db.execute('''INSERT INTO details(sid,native,folder,project,label,skills,tokens_in,tokens_out,model)
-     VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(sid) DO UPDATE SET
-     native=excluded.native, folder=excluded.folder,
-     project=CASE WHEN custom THEN project ELSE excluded.project END, label=excluded.label,
-     skills=excluded.skills,tokens_in=excluded.tokens_in,tokens_out=excluded.tokens_out,model=excluded.model''',
-     (sid,native,folder,project,label,json.dumps(sorted(skills)),*(usage or [None,None]),str(model)[:80]))
+    pinned_sess=1 if ag_info.get('pinned') else 0
+    is_sub=1 if ag_info.get('sub') else 0
+    db.execute('''INSERT INTO details(sid,native,folder,project,label,skills,tokens_in,tokens_out,model,pinned_session,is_subagent)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(sid) DO UPDATE SET
+     native=excluded.native, folder=CASE WHEN excluded.folder!='' THEN excluded.folder ELSE folder END,
+     project=CASE WHEN custom THEN project WHEN excluded.project!='' THEN excluded.project ELSE project END, label=excluded.label,
+     skills=excluded.skills,tokens_in=excluded.tokens_in,tokens_out=excluded.tokens_out,model=excluded.model,
+     pinned_session=MAX(coalesce(pinned_session,0),excluded.pinned_session),is_subagent=excluded.is_subagent''',
+     (sid,native,folder,project,label,json.dumps(sorted(skills)),*(usage or [None,None]),str(model)[:80],pinned_sess,is_sub))
 
 
 def catalog(db):
+    _ensure_detail_cols(db)
     rows=db.execute('''SELECT s.sid,s.source,s.origin,coalesce(d.label,s.title) AS title,coalesce(d.project,'') AS project,
      d.tokens_in,d.tokens_out,d.model,d.archived,d.skills,d.native,d.folder,d.instructions,
+     coalesce(d.pinned_session,0) AS pinned, coalesce(d.is_subagent,0) AS subagent,
      (SELECT count(*) FROM mail WHERE target=s.sid AND seen=0) AS unread,
      COUNT(t.id) AS messages, MAX(t.at) AS at, MIN(nullif(t.at,'')) AS started,
      SUM(t.role='user') AS prompts
@@ -220,12 +331,13 @@ def catalog(db):
      GROUP BY s.sid ORDER BY at DESC,s.sid''')
     rooms=db.execute('''SELECT s.sid,s.source,s.origin,d.label AS title,d.project,d.tokens_in,d.tokens_out,d.model,
      d.archived,d.skills,d.native,d.folder,d.instructions,
+     coalesce(d.pinned_session,0) AS pinned, coalesce(d.is_subagent,0) AS subagent,
      (SELECT count(*) FROM mail WHERE target=s.sid AND seen=0) AS unread,
      COUNT(t.id) AS messages,coalesce(MAX(t.at),r.created) AS at,r.created AS started,
      coalesce(SUM(t.role='user'),0) AS prompts FROM rooms r JOIN sessions s USING(sid)
      JOIN details d USING(sid) LEFT JOIN room_log t USING(sid) GROUP BY s.sid''')
     rows=sorted([*rows,*rooms],key=lambda x:x['at'] or '',reverse=True)
-    return [dict(r,skills=json.loads(r['skills'] or '[]')) for r in rows]
+    return [dict(r,skills=json.loads(r['skills'] or '[]'),pinned=bool(r['pinned']),subagent=bool(r['subagent'])) for r in rows]
 
 
 def inbox(db,sid):

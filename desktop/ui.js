@@ -158,6 +158,7 @@ let data,
   providerHealth = { antigravity: null, claude: null },
   period = 14,
   archive = false,
+  showSubagents = false,
   sidebar = true,
   limit = 80,
   epoch = 0,
@@ -250,10 +251,13 @@ function side() {
       name(s) + ' · ' + cleanTitle(s.title),
     )
   const unpinned = open.filter((s) => !data.pins.includes(s.project))
+  const pinnedSessions = data.sessions.filter((s) => !s.archived && s.pinned)
+  const visibleRecent = data.sessions.filter((s) => !s.archived && !s.pinned && !open.includes(s) && (showSubagents || !s.subagent))
   return `<aside class="sidebar"><div class="between brandbar">${B('nav:workspace', mark + 'Recall', 'brand')}${icon('sidebar', 'PanelLeft', 'Collapse sidebar')}</div>
  ${B('palette', I('Search') + '<span class="grow">Search</span><kbd>Ctrl K</kbd>', 'nav find')}
  <div class="navblock">${navs.map(([a, n, t]) => B('nav:' + a, I(n, 17) + '<span class="grow">' + t + '</span>' + (a === 'workspace' ? '<span class="count">' + ([...terms.values()].filter((t) => !t.exited).length || '') + '</span>' : a === 'sessions' && data.sessions.some((s) => s.unread) ? I('Mail', 14, 'warm') : ''), 'nav ' + (page === a ? 'on' : ''))).join('')}</div>
  <div class="scroll grow" id="sidescroll">${unpinned.length ? '<div class="between sectiontitle">Open sessions</div>' + unpinned.map(row).join('') : ''}
+ ${pinnedSessions.length ? '<div class="between sectiontitle">Pinned</div>' + pinnedSessions.map(row).join('') : ''}
  <div class="between sectiontitle">Pinned projects${icon('projects', 'Ellipsis', 'Manage projects')}</div>
  ${data.pins
       .map((p) => {
@@ -275,9 +279,8 @@ function side() {
       })
       .join('') || B('projects', I('Pin') + 'Pin a project', 'nav')
     }
- <div class="between sectiontitle">Recent</div>${data.sessions
-      .filter((s) => !s.archived && !open.includes(s))
-      .slice(0, 5)
+ <div class="between sectiontitle">Recent</div>${visibleRecent
+      .slice(0, 8)
       .map(row)
       .join('')}</div>
  ${B('settings', status(data.status), 'local')}
@@ -295,7 +298,11 @@ function header() {
 }
 function library() {
   const matches = data.sessions.filter(
-    (x) => !!x.archived === archive && (!scope || scope === x.project) && (!tool || tool === x.source),
+    (x) =>
+      !!x.archived === archive &&
+      (showSubagents || !x.subagent || x.pinned) &&
+      (!scope || scope === x.project) &&
+      (!tool || tool === x.source),
   )
   const row = (s) =>
     B(
@@ -505,7 +512,7 @@ function settings() {
  <div class="listbox decision">
   <p class="desc">Control Claude Code, Antigravity, and Recall sessions from a browser or phone over your local network. Disabled by default; token-protected.</p>
   <div class="flex sectionbar" style="flex-wrap:wrap">
-   <select id="rcMode" class="ctrl" aria-label="Remote bind mode"><option value="local" ${!rc.lan ? 'selected' : ''}>Localhost only (127.0.0.1)</option><option value="lan" ${rc.lan ? 'selected' : ''}>LAN (same Wi-Fi)</option></select>
+   <select id="rcMode" class="ctrl" aria-label="Remote bind mode"><option value="local" ${(rc.mode || 'local') === 'local' ? 'selected' : ''}>Localhost only (127.0.0.1)</option><option value="lan" ${rc.mode === 'lan' ? 'selected' : ''}>LAN (same Wi-Fi)</option><option value="tunnel" ${rc.mode === 'tunnel' ? 'selected' : ''}>Outside LAN (Cloudflare HTTPS)</option></select>
    ${rc.running ? B('rcStop', I('CircleStop', 14) + 'Stop server', 'ctrl') + B('rcRotate', I('RefreshCw', 13) + 'Rotate token', 'ctrl') : primary('rcStart', I('Play', 14) + 'Start Remote Control')}
   </div>
   ${
@@ -515,7 +522,7 @@ function settings() {
   <div class="grow" style="min-width:220px">
     <div class="info"><small>URL</small><span class="grow wrap">${esc(rc.url)}</span>${B('copyRcUrl', I('Copy', 13) + 'Copy link', 'ctrl mini')}</div>
     <div class="info"><small>Token</small><span class="grow wrap" style="font-family:var(--mono)">${esc(rc.token.slice(0, 8))}••••••••••••</span>${B('copyRcToken', I('Copy', 13) + 'Copy token', 'ctrl mini')}</div>
-    <small class="block" style="margin-top:8px">${rc.lan ? 'Scan with your phone camera on the same Wi-Fi to pair immediately.' : 'Currently bound to localhost only. Switch to LAN (same Wi-Fi) to scan from your phone.'}</small>
+    <small class="block" style="margin-top:8px">${rc.mode === 'tunnel' ? 'Works anywhere (4G/5G/outside Wi-Fi) over HTTPS. Scan the QR code with your phone.' : rc.mode === 'lan' ? 'Scan with your phone camera on the same Wi-Fi to pair immediately.' : 'Currently bound to localhost only. Switch to LAN or Outside LAN (Cloudflare HTTPS) to pair your phone.'}</small>
     <small class="block">Anyone with this QR code or token can steer active sessions. Rotate anytime to revoke.</small>
   </div>
 </div>`

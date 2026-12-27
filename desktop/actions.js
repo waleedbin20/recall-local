@@ -205,23 +205,46 @@ async function act(a) {
         .slice(0, 3)
         .filter((x) => data.tools[x]?.cli)
         .map((x) => [x, providers[types.indexOf(x)]])
+      const projOpts = [['', 'No project (isolated brand-new)'], ...projects.map((p) => [p, base(p) + ' · ' + p])]
+      const refOpts = [
+        ['', 'None — start completely fresh'],
+        ...data.sessions
+          .filter((x) => !x.archived && !x.subagent)
+          .slice(0, 60)
+          .map((x) => [x.sid, (x.pinned ? '★ ' : '') + name(x) + ' · ' + cleanTitle(x.title).slice(0, 48)]),
+      ]
       return modal(
         'New session',
         pick('agent', 'Tool', [...agents, ['recall', 'Recall Local']], agents[0]?.[0] || 'recall') +
+          pick('newProject', 'Project folder', projOpts, '') +
           input('roomName', 'Session name', '', 'Optional') +
+          pick('refSession', 'Connect context from existing session (optional)', refOpts, '') +
           '<label class="checkbox" style="padding:10px 0"><input type="checkbox" id="useWorktree"><span class="grow">Isolate in Git worktree<small class="block">Keep parallel Claude &amp; Antigravity edits on separate branches</small></span></label>' +
           para(
-            'Recall Local searches your memory offline. Installed CLIs use their own accounts and may send data to their providers. Choose a trusted folder.',
+            'Always starts a brand-new isolated session. Connecting a reference session only attaches its context into your inbox — it never reuses or overwrites that session.',
           ),
         cancel + primary('create', 'Start session'),
       )
     }
     case 'create': {
       const source = $('agent').value,
+        folder = $('newProject')?.value || '',
         title = $('roomName').value,
+        refSid = $('refSession')?.value || '',
         worktree = Boolean($('useWorktree')?.checked)
       dlg.close()
-      return launch({ source, title, worktree })
+      await launch({ source, folder, title, worktree, isolated: !folder })
+      if (refSid && active && active !== refSid) {
+        try {
+          const ctx = await contextText(refSid)
+          if (ctx) {
+            await call('handoff', { sid: refSid, target: active, body: ctx })
+            toast('Context attached to new session inbox')
+            await refresh()
+          }
+        } catch {}
+      }
+      return
     }
     case 'resume':
       return modal(
@@ -351,9 +374,10 @@ async function act(a) {
       return resize(Number(id))
     case 'menu':
       return modal(
-        s.title,
+        cleanTitle(s.title),
         list(
           item('focus:' + id, 'Focus', 'Focus session') +
+            item('pinSess:' + id, s.pinned ? 'PinOff' : 'Pin', s.pinned ? 'Unpin session' : 'Pin session') +
             item('context:' + id, 'Layers', 'Review context') +
             item('assign:' + id, 'Folder', 'Assign project') +
             (live(id)
@@ -365,6 +389,8 @@ async function act(a) {
             item('forget:' + id, 'Trash2', 'Forget session'),
         ),
       )
+    case 'pinSess':
+      return change('pinSession', { sid: id, value: !s.pinned })
     case 'focus':
       dlg.close()
       size = 1
@@ -624,9 +650,14 @@ async function act(a) {
       return
     }
     case 'rcStart': {
-      const lan = $('rcMode')?.value === 'lan'
-      remoteInfo = await call('remoteStart', { lan })
-      toast('Remote Control started' + (lan ? ' (LAN)' : ' (localhost)'))
+      const mode = $('rcMode')?.value || 'local'
+      toast(mode === 'tunnel' ? 'Starting Cloudflare HTTPS tunnel…' : 'Starting Remote Control…')
+      remoteInfo = await call('remoteStart', { mode, lan: mode === 'lan' })
+      toast(
+        mode === 'tunnel'
+          ? 'Outside-LAN HTTPS tunnel live!'
+          : 'Remote Control started' + (mode === 'lan' ? ' (LAN)' : ' (localhost)'),
+      )
       return render()
     }
     case 'rcStop':

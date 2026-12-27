@@ -69,6 +69,8 @@ class Engine:
                         errors.append(f'{path.name} · {type(e).__name__}')
                 except Exception as e:
                     errors.append(f'{path.name} · {type(e).__name__}')
+            if ws.refresh_ag_meta(db):
+                self.revision+=1
             def progress(done,total):
                 self.status=dict(phase='embedding',done=done,total=total,errors=errors[:20])
             indexed=self.model.index(db,progress,self.shutdown.is_set)
@@ -157,6 +159,10 @@ class Engine:
                     db.execute('INSERT OR IGNORE INTO pinned VALUES(?)',(project,))
                 else:
                     db.execute('DELETE FROM pinned WHERE project=?',(project,))
+        elif method=='pinSession':
+            ws._ensure_detail_cols(db)
+            with db:
+                db.execute('UPDATE details SET pinned_session=? WHERE sid=?',(1 if a['value'] else 0,sid))
         elif method=='skill':
             if not db.execute('SELECT 1 FROM sessions WHERE sid=?',(sid,)).fetchone():
                 raise ValueError('Unknown session')

@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const crypto = require('node:crypto')
+const { spawn } = require('node:child_process')
 
 const COOKIE = 'recall_rc'
 const MAX_BODY = 64 * 1024
@@ -75,11 +76,30 @@ function sendJson(res, status, data, extraHeaders = {}) {
   res.end(body)
 }
 
+function findCloudflared() {
+  const names = process.platform === 'win32' ? ['cloudflared.exe', 'cloudflared'] : ['cloudflared']
+  const dirs = [
+    path.join(os.homedir(), '.local', 'bin'),
+    ...(process.env.PATH || '').split(path.delimiter),
+  ]
+  for (const d of dirs) {
+    if (!d) continue
+    for (const n of names) {
+      const p = path.join(d, n)
+      if (fs.existsSync(p) && fs.statSync(p).isFile()) return p
+    }
+  }
+  return ''
+}
+
 function createRemoteServer(handlers) {
   let server = null
   let port = 0
   let host = '127.0.0.1'
   let lan = false
+  let mode = 'local' // local | lan | tunnel
+  let tunnelProc = null
+  let tunnelUrl = ''
   let token = crypto.randomBytes(24).toString('base64url')
   const sessions = new Set()
   const clients = new Set()
@@ -87,16 +107,25 @@ function createRemoteServer(handlers) {
 
   function status() {
     const publicHost = lan ? lanAddress() : '127.0.0.1'
+    const activeUrl = mode === 'tunnel' && tunnelUrl ? tunnelUrl + '/' : (server ? `http://${publicHost}:${port}/` : '')
     return {
       running: Boolean(server),
+      mode,
       host,
       lan,
+      tunnel: mode === 'tunnel',
+      tunnelUrl,
+      tunnelAvailable: Boolean(findCloudflared()),
       port,
-      url: server ? `http://${publicHost}:${port}/` : '',
-      pairUrl: server ? `http://${publicHost}:${port}/?token=${token}` : '',
+      url: activeUrl,
+      pairUrl: activeUrl ? `${activeUrl}?token=${token}` : '',
       token,
       clients: clients.size,
     }
+  }
+
+  function isSecureReq(req) {
+    return String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https'
   }
 
   function rateOk(ip) {
@@ -161,7 +190,7 @@ function createRemoteServer(handlers) {
         if (safeEqual(qToken, token)) {
           const sid = crypto.randomBytes(24).toString('base64url')
           sessions.add(sid)
-          headers['Set-Cookie'] = `${COOKIE}=${encodeURIComponent(sid)}; HttpOnly; SameSite=Strict; Path=/`
+          headers['Set-Cookie'] = `${COOKIE}=${encodeURIComponent(sid)}; HttpOnly; SameSite=Strict${isSecureReq(req) ? '; Secure' : ''}; Path=/`
           res.writeHead(302, { ...headers, Location: '/' })
           res.end()
           return
@@ -191,7 +220,7 @@ function createRemoteServer(handlers) {
         res,
         200,
         { ok: true },
-        { 'Set-Cookie': `${COOKIE}=${encodeURIComponent(sid)}; HttpOnly; SameSite=Strict; Path=/` },
+        { 'Set-Cookie': `${COOKIE}=${encodeURIComponent(sid)}; HttpOnly; SameSite=Strict${isSecureReq(req) ? '; Secure' : ''}; Path=/` },
       )
     }
 
@@ -296,11 +325,69 @@ function createRemoteServer(handlers) {
     }
   }
 
+  function stopTunnel() {
+    tunnelUrl = ''
+    if (tunnelProc) {
+      try { tunnelProc.kill() } catch {}
+      tunnelProc = null
+    }
+  }
+
+  async function startTunnel(localPort) {
+    const bin = findCloudflared()
+    if (!bin) throw Error('cloudflared is not installed. Install it or place cloudflared.exe in ~/.local/bin.')
+    stopTunnel()
+    return new Promise((resolve, reject) => {
+      const proc = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${localPort}`], {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      tunnelProc = proc
+      let settled = false
+      const timer = setTimeout(() => {
+        if (settled) return
+        settled = true
+        stopTunnel()
+        reject(Error('Timed out waiting for Cloudflare HTTPS tunnel URL.'))
+      }, 25_000)
+      const inspect = (chunk) => {
+        const txt = chunk.toString('utf8')
+        const m = txt.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i)
+        if (m && !settled) {
+          settled = true
+          clearTimeout(timer)
+          tunnelUrl = m[0]
+          resolve(tunnelUrl)
+        }
+      }
+      proc.stdout.on('data', inspect)
+      proc.stderr.on('data', inspect)
+      proc.on('error', (err) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        stopTunnel()
+        reject(err)
+      })
+      proc.on('exit', (code) => {
+        tunnelProc = null
+        tunnelUrl = ''
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          reject(Error(`cloudflared exited (${code}) before opening tunnel.`))
+        }
+      })
+    })
+  }
+
   async function start(opts = {}) {
-    const wantLan = Boolean(opts.lan)
+    const wantMode = opts.mode || (opts.lan ? 'lan' : 'local')
+    const wantLan = wantMode === 'lan'
     const wantPort = Number.isInteger(opts.port) && opts.port >= 0 && opts.port <= 65535 ? opts.port : 3789
-    if (server && wantLan === lan) return status()
+    if (server && wantMode === mode) return status()
     if (server) await stop()
+    mode = wantMode
     lan = wantLan
     host = lan ? '0.0.0.0' : '127.0.0.1'
     await new Promise((resolve, reject) => {
@@ -316,10 +403,19 @@ function createRemoteServer(handlers) {
         resolve()
       })
     })
+    if (mode === 'tunnel') {
+      try {
+        await startTunnel(port)
+      } catch (err) {
+        await stop()
+        throw err
+      }
+    }
     return status()
   }
 
   async function stop() {
+    stopTunnel()
     for (const res of clients) {
       try {
         res.end()
