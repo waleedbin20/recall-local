@@ -174,7 +174,7 @@ function createRemoteServer(handlers) {
     const urlObj = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`)
     const pathname = urlObj.pathname
 
-    if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && (pathname === '/' || pathname === '/index.html')) {
       const qToken = urlObj.searchParams.get('token')
       const headers = {
         'Content-Type': 'text/html; charset=utf-8',
@@ -185,7 +185,7 @@ function createRemoteServer(handlers) {
         'Content-Security-Policy':
           "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'",
       }
-      if (qToken) {
+      if (qToken && req.method === 'GET') {
         if (!rateOk(ip)) return sendJson(res, 429, { error: 'Too many attempts. Wait a minute.' })
         if (safeEqual(qToken, token)) {
           const sid = crypto.randomBytes(24).toString('base64url')
@@ -198,7 +198,7 @@ function createRemoteServer(handlers) {
         markFail(ip)
       }
       res.writeHead(200, headers)
-      res.end(fs.readFileSync(htmlPath))
+      res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(htmlPath))
       return
     }
 
@@ -352,12 +352,17 @@ function createRemoteServer(handlers) {
       }, 25_000)
       const inspect = (chunk) => {
         const txt = chunk.toString('utf8')
-        const m = txt.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i)
-        if (m && !settled) {
-          settled = true
-          clearTimeout(timer)
-          tunnelUrl = m[0]
-          resolve(tunnelUrl)
+        // Ignore Cloudflare's control-plane URL (https://api.trycloudflare.com); only accept the assigned tunnel subdomain.
+        for (const m of txt.matchAll(/https:\/\/([a-z0-9-]+)\.trycloudflare\.com/gi)) {
+          const sub = m[1].toLowerCase()
+          if (sub === 'api' || sub === 'www' || sub === 'dash' || !sub.includes('-')) continue
+          if (!settled) {
+            settled = true
+            clearTimeout(timer)
+            tunnelUrl = m[0]
+            resolve(tunnelUrl)
+            return
+          }
         }
       }
       proc.stdout.on('data', inspect)
