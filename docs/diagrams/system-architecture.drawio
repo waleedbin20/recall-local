@@ -1,0 +1,337 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" modified="2026-12-27T21:00:00.000Z" version="24.0.0">
+  <diagram id="recall-system-arch" name="System Architecture">
+    <mxGraphModel dx="1520" dy="980" grid="1" gridSize="20" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1560" pageHeight="980" background="#ffffff">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Title Banner -->
+        <mxCell id="title" value="&lt;b style=&quot;font-size:18px&quot;&gt;Recall (recall-local) — System Architecture &amp;amp; Trust Boundaries&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#525260&quot; style=&quot;font-size:12px&quot;&gt;Electron desktop workspace, token-authenticated Remote Control, structured ACP/stream-json runtime, and offline SQLite/ONNX memory engine&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Inter, Helvetica, Arial, sans-serif;fontColor=#18181d;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1120" height="56" as="geometry"/>
+        </mxCell>
+
+        <!-- External Clients Column (Left) -->
+        <mxCell id="phone" value="&lt;b&gt;Phone / Remote Browser&lt;/b&gt;&lt;br&gt;desktop/remote.html&lt;br&gt;&lt;font color=&quot;#475569&quot; style=&quot;font-size:11px&quot;&gt;Mobile 390x844 + Desktop · transitions.css&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1e3a8a;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="200" width="220" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="tunnel" value="&lt;b&gt;Cloudflare Quick Tunnel&lt;/b&gt;&lt;br&gt;cloudflared.exe (optional)&lt;br&gt;&lt;font color=&quot;#52525b&quot; style=&quot;font-size:11px&quot;&gt;*.trycloudflare.com · HTTPS edge&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f4f4f6;strokeColor=#71717a;fontColor=#27272a;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="360" width="220" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="ext_mcp" value="&lt;b&gt;External MCP Clients&lt;/b&gt;&lt;br&gt;IDE Agents (Read-only)&lt;br&gt;&lt;font color=&quot;#52525b&quot; style=&quot;font-size:11px&quot;&gt;recall_semantic · recall_context&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f4f4f6;strokeColor=#71717a;fontColor=#27272a;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="720" width="220" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- Trust Boundary 1: Local Machine — Electron Host -->
+        <mxCell id="tb_electron" value="Trust Boundary: Electron Desktop Host (Sandboxed Renderer · Zero External HTTP · Cookie/Token Auth)" style="rounded=1;arcSize=4;whiteSpace=wrap;html=1;dashed=1;dashPattern=6 4;fillColor=#fff7ed;strokeColor=#ea580c;verticalAlign=top;align=left;spacingLeft=14;spacingTop=10;fontStyle=1;fontSize=12;fontColor=#9a3412;fontFamily=Inter, Helvetica, Arial, sans-serif;" vertex="1" parent="1">
+          <mxGeometry x="320" y="100" width="760" height="460" as="geometry"/>
+        </mxCell>
+
+        <!-- Renderer -->
+        <mxCell id="renderer" value="&lt;b&gt;Recall Desktop UI (Renderer)&lt;/b&gt;&lt;br&gt;index.html · ui.js · workspace.js · actions.js&lt;br&gt;&lt;font color=&quot;#1e40af&quot; style=&quot;font-size:11px&quot;&gt;transitions.css · ui.css · xterm.js · CSP: default-src &#39;none&#39;&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1e3a8a;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="tb_electron">
+          <mxGeometry x="40" y="60" width="320" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- Preload -->
+        <mxCell id="preload" value="&lt;b&gt;preload.cjs (contextBridge)&lt;/b&gt;&lt;br&gt;ipcRenderer allowlist (rpc, term:*, provider:event)" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f3f0ff;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="tb_electron">
+          <mxGeometry x="40" y="180" width="280" height="60" as="geometry"/>
+        </mxCell>
+
+        <!-- Remote Control Server -->
+        <mxCell id="remote" value="&lt;b&gt;Remote Control Server (remote.cjs)&lt;/b&gt;&lt;br&gt;HTTP + Auth Gate · Port 3789&lt;br&gt;&lt;font color=&quot;#2e1f8f&quot; style=&quot;font-size:11px&quot;&gt;CSPRNG token · HttpOnly Strict cookie · rate limit&lt;br&gt;Serves /, /transitions.css, /api/* (LAN or loopback)&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f3f0ff;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="tb_electron">
+          <mxGeometry x="40" y="280" width="280" height="100" as="geometry"/>
+        </mxCell>
+
+        <!-- SSE Bus -->
+        <mxCell id="sse" value="&lt;b&gt;SSE Event Stream&lt;/b&gt;&lt;br&gt;GET /api/events&lt;br&gt;&lt;font color=&quot;#854d0e&quot; style=&quot;font-size:11px&quot;&gt;change · exit · auto_approve · provider&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#fefce8;strokeColor=#ca8a04;fontColor=#854d0e;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="tb_electron">
+          <mxGeometry x="40" y="400" width="280" height="44" as="geometry"/>
+        </mxCell>
+
+        <!-- Main Process Orchestrator -->
+        <mxCell id="main" value="&lt;b&gt;Main Process Orchestrator (main.cjs)&lt;/b&gt;&lt;br&gt;IPC Router · Pairing QR (qrcode) · Sync Scheduler&lt;br&gt;&lt;font color=&quot;#2e1f8f&quot; style=&quot;font-size:11px&quot;&gt;Single owner of window lifecycle &amp;amp; cross-session relay&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f3f0ff;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="tb_electron">
+          <mxGeometry x="400" y="160" width="320" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- Provider Runtime -->
+        <mxCell id="providers" value="&lt;b&gt;Provider Runtime (providers.cjs)&lt;/b&gt;&lt;br&gt;Structured ACP &amp;amp; stream-json manager&lt;br&gt;&lt;font color=&quot;#2e1f8f&quot; style=&quot;font-size:11px&quot;&gt;Prompt queue · approvals · autoApprove · auth probe&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f3f0ff;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="tb_electron">
+          <mxGeometry x="400" y="280" width="320" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- PTY Manager -->
+        <mxCell id="pty" value="&lt;b&gt;Terminal / ConPTY Manager&lt;/b&gt;&lt;br&gt;node-pty sessions · ANSI buffer&lt;br&gt;&lt;font color=&quot;#2e1f8f&quot; style=&quot;font-size:11px&quot;&gt;Bracketed paste · Recall Local worker · Codex PTY&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f3f0ff;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="tb_electron">
+          <mxGeometry x="400" y="380" width="320" height="64" as="geometry"/>
+        </mxCell>
+
+        <!-- Trust Boundary 2: Local Python Engine & Vault -->
+        <mxCell id="tb_engine" value="Trust Boundary: Local Memory Engine &amp;amp; Storage (Private stdio JSON Pipes · No HTTP Listener · Offline HF_HUB_OFFLINE=1)" style="rounded=1;arcSize=4;whiteSpace=wrap;html=1;dashed=1;dashPattern=6 4;fillColor=#fff7ed;strokeColor=#ea580c;verticalAlign=top;align=left;spacingLeft=14;spacingTop=10;fontStyle=1;fontSize=12;fontColor=#9a3412;fontFamily=Inter, Helvetica, Arial, sans-serif;" vertex="1" parent="1">
+          <mxGeometry x="320" y="600" width="760" height="320" as="geometry"/>
+        </mxCell>
+
+        <!-- Python Engine -->
+        <mxCell id="engine" value="&lt;b&gt;recall-engine (engine.py / PyInstaller)&lt;/b&gt;&lt;br&gt;adapters.py · workspace.py · clients.py&lt;br&gt;&lt;font color=&quot;#2e1f8f&quot; style=&quot;font-size:11px&quot;&gt;Transcript sync · Git diff/worktrees · skills catalog&lt;br&gt;Handoff inbox · decisions · read-only --mcp server&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f3f0ff;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="tb_engine">
+          <mxGeometry x="40" y="60" width="320" height="100" as="geometry"/>
+        </mxCell>
+
+        <!-- Semantic Encoder -->
+        <mxCell id="encoder" value="&lt;b&gt;Local Semantic Encoder (semantic.py)&lt;/b&gt;&lt;br&gt;ONNX Runtime · desktop/model (offline)&lt;br&gt;&lt;font color=&quot;#2e1f8f&quot; style=&quot;font-size:11px&quot;&gt;Embeds turns into vectors_v1 (no cloud calls)&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f3f0ff;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="tb_engine">
+          <mxGeometry x="40" y="200" width="320" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- SQLite Vault -->
+        <mxCell id="db" value="&lt;b&gt;SQLite Vault&lt;/b&gt;&lt;br&gt;~/.recall/memory.db&lt;br&gt;&lt;font color=&quot;#065f46&quot; style=&quot;font-size:11px&quot;&gt;sessions · details · messages · mail&lt;br&gt;pinned · room_log · vectors_v1 · FTS5&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=14;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="tb_engine">
+          <mxGeometry x="430" y="56" width="270" height="124" as="geometry"/>
+        </mxCell>
+
+        <!-- Runtime Prefs -->
+        <mxCell id="prefs" value="&lt;b&gt;Runtime Preferences&lt;/b&gt;&lt;br&gt;~/.recall/runtime-prefs.json&lt;br&gt;&lt;font color=&quot;#065f46&quot; style=&quot;font-size:11px&quot;&gt;autoApprove flag · mode 0600&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="tb_engine">
+          <mxGeometry x="430" y="204" width="270" height="76" as="geometry"/>
+        </mxCell>
+
+        <!-- Right Column: Local CLIs, Transcripts & Skills -->
+        <mxCell id="agy" value="&lt;b&gt;Antigravity CLI (agy)&lt;/b&gt;&lt;br&gt;agy acp --stdio --app-data-dir&lt;br&gt;&lt;font color=&quot;#52525b&quot; style=&quot;font-size:11px&quot;&gt;JSON-RPC 2.0 · live tokens &amp;amp; approvals&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f4f4f6;strokeColor=#71717a;fontColor=#27272a;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="220" width="320" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="claude" value="&lt;b&gt;Claude Code CLI (claude.exe)&lt;/b&gt;&lt;br&gt;--print --input/output-format stream-json&lt;br&gt;&lt;font color=&quot;#52525b&quot; style=&quot;font-size:11px&quot;&gt;claude auth status · partial streaming&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f4f4f6;strokeColor=#71717a;fontColor=#27272a;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="340" width="320" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="codex" value="&lt;b&gt;Codex CLI &amp;amp; Git Worktrees&lt;/b&gt;&lt;br&gt;node-pty / git diff &amp;amp; worktree&lt;br&gt;&lt;font color=&quot;#52525b&quot; style=&quot;font-size:11px&quot;&gt;Isolated parallel branches per session&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f4f4f6;strokeColor=#71717a;fontColor=#27272a;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="460" width="320" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="logs" value="&lt;b&gt;IDE Transcripts &amp;amp; Metadata&lt;/b&gt;&lt;br&gt;~/.gemini/antigravity*/ · ~/.claude/ · ~/.codex/&lt;br&gt;&lt;font color=&quot;#065f46&quot; style=&quot;font-size:11px&quot;&gt;conversation_summaries.db · annotations/*.pbtxt&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="640" width="320" height="90" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="skills" value="&lt;b&gt;Skills &amp;amp; Funes Memory Bridge&lt;/b&gt;&lt;br&gt;~/.claude/skills · ~/.agents/skills · ~/.funes/&lt;br&gt;&lt;font color=&quot;#065f46&quot; style=&quot;font-size:11px&quot;&gt;Shared catalog · SKILL.md · /skill picker&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="770" width="320" height="90" as="geometry"/>
+        </mxCell>
+
+        <!-- Edges: External Clients -> Remote -->
+        <mxCell id="e_phone_tunnel" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#52525e;fontColor=#52525e;fontSize=11;" edge="1" parent="1" source="phone" target="tunnel">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_tunnel_remote" value="Proxy → 127.0.0.1:3789" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#52525e;fontColor=#52525e;fontSize=11;" edge="1" parent="1" source="tunnel" target="remote">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_phone_remote" value="LAN HTTP + Cookie" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=block;endFill=1;strokeColor=#3b82f6;fontColor=#1e40af;fontSize=11;" edge="1" parent="1" source="phone" target="remote">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="290" y="240"/>
+              <mxPoint x="290" y="420"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_sse_phone" value="SSE events" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=block;endFill=1;strokeColor=#ca8a04;fontColor=#854d0e;fontSize=11;" edge="1" parent="1" source="sse" target="phone">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="280" y="522"/>
+              <mxPoint x="280" y="260"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Edges: Inside Electron Host -->
+        <mxCell id="e_ren_pre" value="window.recall" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontSize=11;" edge="1" parent="tb_electron" source="renderer" target="preload">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_pre_main" value="IPC invoke / on" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontSize=11;" edge="1" parent="tb_electron" source="preload" target="main">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_rem_main" value="handlers.*" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontSize=11;" edge="1" parent="tb_electron" source="remote" target="main">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="360" y="330"/>
+              <mxPoint x="360" y="200"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_rem_sse" value="broadcast()" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#ca8a04;fontColor=#854d0e;fontSize=11;" edge="1" parent="tb_electron" source="remote" target="sse">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_main_prov" value="start / send / approval" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontSize=11;" edge="1" parent="tb_electron" source="main" target="providers">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_main_pty" value="spawn / write" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontSize=11;" edge="1" parent="tb_electron" source="main" target="pty">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="740" y="200"/>
+              <mxPoint x="740" y="412"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Edges: Electron -> Engine & Prefs -->
+        <mxCell id="e_main_eng" value="JSON-RPC over stdin/stdout" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#ea580c;fontColor=#9a3412;fontSize=11;" edge="1" parent="1" source="main" target="engine">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="690" y="580"/>
+              <mxPoint x="520" y="580"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_prov_prefs" value="read/write prefs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#10b981;fontColor=#065f46;fontSize=11;" edge="1" parent="1" source="providers" target="prefs">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1060" y="420"/>
+              <mxPoint x="1060" y="842"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Edges: Inside Engine -->
+        <mxCell id="e_eng_enc" value="index / search" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontSize=11;" edge="1" parent="tb_engine" source="engine" target="encoder">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_eng_db" value="parameterized SQL" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#10b981;fontColor=#065f46;fontSize=11;" edge="1" parent="tb_engine" source="engine" target="db">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_enc_db" value="vectors_v1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#10b981;fontColor=#065f46;fontSize=11;" edge="1" parent="tb_engine" source="encoder" target="db">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="395" y="240"/>
+              <mxPoint x="395" y="140"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Edges: External MCP -> Engine -->
+        <mxCell id="e_mcp_eng" value="stdio (--mcp RO)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#52525e;fontColor=#52525e;fontSize=11;" edge="1" parent="1" source="ext_mcp" target="engine">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Edges: Right Column CLIs & Transcripts -->
+        <mxCell id="e_prov_agy" value="ACP JSON-RPC" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#52525e;fontColor=#52525e;fontSize=11;" edge="1" parent="1" source="providers" target="agy">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_prov_claude" value="stream-json stdio" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#52525e;fontColor=#52525e;fontSize=11;" edge="1" parent="1" source="providers" target="claude">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_pty_codex" value="ConPTY" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#52525e;fontColor=#52525e;fontSize=11;" edge="1" parent="1" source="pty" target="codex">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_logs_eng" value="10s sync + JSONL" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#10b981;fontColor=#065f46;fontSize=11;" edge="1" parent="1" source="logs" target="engine">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1120" y="685"/>
+              <mxPoint x="1120" y="590"/>
+              <mxPoint x="460" y="590"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_skills_eng" value="catalog / share" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#10b981;fontColor=#065f46;fontSize=11;" edge="1" parent="1" source="skills" target="engine">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1120" y="815"/>
+              <mxPoint x="1120" y="945"/>
+              <mxPoint x="335" y="945"/>
+              <mxPoint x="335" y="745"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Legend -->
+        <mxCell id="legend_bg" value="" style="rounded=1;arcSize=8;fillColor=#ffffff;strokeColor=#e2e2e8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="840" width="240" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend_txt" value="&lt;b&gt;Legend&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#1e3a8a&quot;&gt;■&lt;/font&gt; Client UI &amp;nbsp; &lt;font color=&quot;#5e4ae3&quot;&gt;■&lt;/font&gt; Core Services&lt;br&gt;&lt;font color=&quot;#10b981&quot;&gt;■&lt;/font&gt; Storage &amp;nbsp; &lt;font color=&quot;#ca8a04&quot;&gt;■&lt;/font&gt; Async / SSE &amp;nbsp; &lt;font color=&quot;#ea580c&quot;&gt;--&lt;/font&gt; Trust Boundary" style="text;html=1;whiteSpace=wrap;fontSize=11;fontFamily=Inter, Helvetica, Arial, sans-serif;fontColor=#27272a;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="44" y="846" width="232" height="68" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <diagram id="recall-remote-flow" name="Remote Turn &amp; Approval Flow">
+    <mxGraphModel dx="1320" dy="680" grid="1" gridSize="20" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1360" pageHeight="640" background="#ffffff">
+      <root>
+        <mxCell id="f0"/>
+        <mxCell id="f1" parent="f0"/>
+
+        <mxCell id="f_title" value="&lt;b style=&quot;font-size:17px&quot;&gt;Remote Control — Live Prompt, Skill Invocation &amp;amp; Tool Approval Flow&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#525260&quot; style=&quot;font-size:12px&quot;&gt;End-to-end turn lifecycle from mobile composer (with ⚡ Skills picker &amp;amp; Auto-approve toggle) to Antigravity ACP / Claude stream-json and back over SSE&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Inter, Helvetica, Arial, sans-serif;fontColor=#18181d;" vertex="1" parent="f1">
+          <mxGeometry x="40" y="20" width="1240" height="56" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="f_tb" value="Trust Boundary: Authenticated Local Host" style="rounded=1;arcSize=4;whiteSpace=wrap;html=1;dashed=1;dashPattern=6 4;fillColor=#fff7ed;strokeColor=#ea580c;verticalAlign=top;align=left;spacingLeft=14;spacingTop=10;fontStyle=1;fontSize=12;fontColor=#9a3412;fontFamily=Inter, Helvetica, Arial, sans-serif;" vertex="1" parent="f1">
+          <mxGeometry x="300" y="100" width="760" height="440" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="f_phone" value="&lt;b&gt;1. Mobile Composer&lt;/b&gt;&lt;br&gt;Prompt or /skill prefix&lt;br&gt;&lt;font color=&quot;#1e40af&quot; style=&quot;font-size:11px&quot;&gt;Scroll lock + ↓ Latest&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1e3a8a;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="f1">
+          <mxGeometry x="40" y="180" width="200" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="f_auth" value="&lt;b&gt;2. Auth Gate (remote.cjs)&lt;/b&gt;&lt;br&gt;Verify HttpOnly Cookie / Token&lt;br&gt;&lt;font color=&quot;#2e1f8f&quot; style=&quot;font-size:11px&quot;&gt;POST /api/prompt · 64 KB cap&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f3f0ff;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="f_tb">
+          <mxGeometry x="40" y="80" width="220" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="f_rt" value="&lt;b&gt;3. Provider Manager&lt;/b&gt;&lt;br&gt;providers.cjs Router&lt;br&gt;&lt;font color=&quot;#2e1f8f&quot; style=&quot;font-size:11px&quot;&gt;Queue if busy · or dispatch live&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f3f0ff;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="f_tb">
+          <mxGeometry x="300" y="80" width="200" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="f_gate" value="&lt;b&gt;5. Approval Gate&lt;/b&gt;&lt;br&gt;autoApprove in runtime-prefs.json?&lt;br&gt;&lt;font color=&quot;#854d0e&quot; style=&quot;font-size:11px&quot;&gt;ON → allow immediately · OFF → dock&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#fefce8;strokeColor=#ca8a04;fontColor=#854d0e;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="f_tb">
+          <mxGeometry x="300" y="220" width="220" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="f_sse" value="&lt;b&gt;6. SSE Broadcast&lt;/b&gt;&lt;br&gt;assistant_delta · tool_call · status&lt;br&gt;&lt;font color=&quot;#854d0e&quot; style=&quot;font-size:11px&quot;&gt;GET /api/events&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#fefce8;strokeColor=#ca8a04;fontColor=#854d0e;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="f_tb">
+          <mxGeometry x="40" y="220" width="220" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="f_sync" value="&lt;b&gt;7. Debounced Vault Sync&lt;/b&gt;&lt;br&gt;scheduleSync() → engine.py → memory.db" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=12;fillColor=#ecfdf5;strokeColor=#10b981;fontColor=#065f46;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="f_tb">
+          <mxGeometry x="190" y="360" width="380" height="68" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="f_cli" value="&lt;b&gt;4. Agent Process&lt;/b&gt;&lt;br&gt;agy acp --stdio&lt;br&gt;or claude stream-json" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f4f4f6;strokeColor=#71717a;fontColor=#27272a;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="f1">
+          <mxGeometry x="1120" y="180" width="200" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="f_dock" value="&lt;b&gt;Pinned Approval Dock&lt;/b&gt;&lt;br&gt;Allow / Deny on phone&lt;br&gt;&lt;font color=&quot;#1e40af&quot; style=&quot;font-size:11px&quot;&gt;POST /api/approval&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1e3a8a;fontFamily=Inter, Helvetica, Arial, sans-serif;fontSize=12;" vertex="1" parent="f1">
+          <mxGeometry x="40" y="340" width="200" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="fe1" value="HTTPS / LAN" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#52525e;fontColor=#52525e;fontSize=11;" edge="1" parent="f1" source="f_phone" target="f_auth">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="fe2" value="validated" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#5e4ae3;fontColor=#2e1f8f;fontSize=11;" edge="1" parent="f_tb" source="f_auth" target="f_rt">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="fe3" value="JSON-RPC / stream-json" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#52525e;fontColor=#52525e;fontSize=11;" edge="1" parent="f1" source="f_rt" target="f_cli">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="fe4" value="permission req" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#ca8a04;fontColor=#854d0e;fontSize=11;" edge="1" parent="f1" source="f_cli" target="f_gate">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1220" y="360"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fe5" value="live events" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#ca8a04;fontColor=#854d0e;fontSize=11;" edge="1" parent="f_tb" source="f_gate" target="f_sse">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="fe6" value="stream UI" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=block;endFill=1;strokeColor=#ca8a04;fontColor=#854d0e;fontSize=11;" edge="1" parent="f1" source="f_sse" target="f_phone">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="270" y="360"/>
+              <mxPoint x="270" y="240"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fe7" value="if OFF" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=block;endFill=1;strokeColor=#3b82f6;fontColor=#1e40af;fontSize=11;" edge="1" parent="f1" source="f_sse" target="f_dock">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="fe8" value="decision" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#3b82f6;fontColor=#1e40af;fontSize=11;" edge="1" parent="f1" source="f_dock" target="f_gate">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="140" y="432"/>
+              <mxPoint x="710" y="432"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fe9" value="turn finished" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#10b981;fontColor=#065f46;fontSize=11;" edge="1" parent="f_tb" source="f_gate" target="f_sync">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
