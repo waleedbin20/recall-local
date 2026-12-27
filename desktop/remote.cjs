@@ -10,6 +10,7 @@ const COOKIE = 'recall_rc'
 const MAX_BODY = 64 * 1024
 const MAX_CLIENTS = 16
 const htmlPath = path.join(__dirname, 'remote.html')
+const transitionsCssPath = path.join(__dirname, 'transitions.css')
 
 function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false
@@ -173,6 +174,16 @@ function createRemoteServer(handlers) {
     const ip = req.socket.remoteAddress || 'unknown'
     const urlObj = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`)
     const pathname = urlObj.pathname
+
+    if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/transitions.css') {
+      res.writeHead(200, {
+        'Content-Type': 'text/css; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      })
+      res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(transitionsCssPath))
+      return
+    }
 
     if ((req.method === 'GET' || req.method === 'HEAD') && (pathname === '/' || pathname === '/index.html')) {
       const qToken = urlObj.searchParams.get('token')

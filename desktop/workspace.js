@@ -386,9 +386,10 @@ function render() {
       ? board()
       : '<div class="grow scroll" id="page-' +
         page +
-        '"><div class="paper">' +
+        '"><div class="paper' + (navEntered ? ' t-panel-enter' : '') + '">' +
         { sessions: library, memory: memoryView, skills: skillsView, usage: analytics, settings }[page]() +
         '</div></div>'
+  navEntered = false
   $('app').innerHTML = side() + '<main>' + header() + body + '</main>'
   for (const n of document.querySelectorAll('.scroll[id]')) {
     const saved = scrolls.get(n.id)
@@ -469,6 +470,7 @@ function navigate(view) {
   scope = ''
   tool = ''
   page = view
+  navEntered = true
   limit = 80
   return refresh()
 }

@@ -165,7 +165,8 @@ let data,
   epoch = 0,
   searchTimer,
   noticeTimer,
-  focusId = ''
+  focusId = '',
+  navEntered = false
 const byId = (id) => data?.sessions.find((s) => s.sid === id)
 const live = (id) => terms.has(id) && !terms.get(id).exited
 const canRun = (s) => s.source === 'recall' || Boolean(data.tools[s.source]?.cli)
@@ -175,10 +176,13 @@ const title = (s) =>
   `<div class="flex who grow">${provider(idx(s))}<div class="grow"><h3 class="truncate" title="${esc(cleanTitle(s.title))}">${esc(cleanTitle(s.title))}</h3><small>${name(s)}</small></div></div>`
 function toast(msg) {
   clearTimeout(noticeTimer)
-  $('notice').hidden = false
-  $('notice').textContent = msg
-  $('notice').className = 'on'
-  noticeTimer = setTimeout(() => ($('notice').className = ''), 3500)
+  const el = $('notice')
+  const wasHidden = el.hidden
+  el.hidden = false
+  el.textContent = msg
+  if (wasHidden) void el.offsetWidth
+  el.className = 'on'
+  noticeTimer = setTimeout(() => (el.className = ''), 3500)
 }
 function fail(e) {
   let t = e.message?.split('Error: ').pop() || String(e)

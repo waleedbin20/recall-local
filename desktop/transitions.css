@@ -1,0 +1,565 @@
+/* transitions.dev — Shared motion tokens & MIT transition recipes for Recall
+   Source: https://transitions.dev/library.html (single source of truth for
+   both Recall Desktop and Mobile Remote Control). */
+
+:root {
+  /* ── Primitive scale (transitions-dev _root.css) ─────────────────────── */
+  --duration-stagger: 40ms;
+  --duration-micro: 80ms;
+  --duration-quick: 150ms;
+  --duration-fast: 250ms;
+  --duration-medium: 350ms;
+  --duration-slow: 400ms;
+  --duration-very-slow: 500ms;
+
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: ease-in-out;
+  --ease-out: ease-out;
+  --ease-linear: linear;
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  --distance-micro: 4px;
+  --distance-small: 6px;
+  --distance-base: 8px;
+  --distance-medium: 12px;
+  --distance-large: 30px;
+
+  --scale-large: 0.96;
+  --scale-medium: 0.97;
+  --scale-small: 0.98;
+  --scale-tiny: 0.99;
+
+  --blur-small: 2px;
+  --blur-medium: 3px;
+  --blur-large: 8px;
+
+  /* ── Semantic motion tokens (transitions-ds _tokens.css) ─────────────── */
+  --motion-hover-in: 120ms;
+  --motion-hover-out: 200ms;
+  --motion-press: var(--duration-micro);
+  --motion-release: var(--duration-quick);
+  --motion-press-scale: 0.97;
+  --motion-press-scale-icon: 0.95;
+
+  --motion-overlay-enter: var(--duration-fast);
+  --motion-overlay-exit: var(--duration-quick);
+  --motion-sheet-enter: var(--duration-slow);
+  --motion-sheet-exit: var(--duration-fast);
+  --motion-toast-enter: var(--duration-medium);
+  --motion-toast-exit: var(--duration-fast);
+
+  --motion-swap: var(--duration-quick);
+  --motion-swap-icon: var(--duration-fast);
+  --motion-slide: var(--duration-fast);
+  --motion-collapse: var(--duration-fast);
+
+  --motion-list-enter: var(--duration-fast);
+  --motion-list-exit: var(--duration-quick);
+  --motion-list-collapse: 200ms;
+  --motion-stagger: var(--duration-stagger);
+
+  --motion-ease: var(--ease-smooth-out);
+  --motion-ease-exit: var(--motion-ease);
+  --motion-ease-swap: ease-in-out;
+  --motion-ease-pop: var(--ease-bounce);
+  --motion-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* ── Component tokens ────────────────────────────────────────────────── */
+  /* Card resize */
+  --resize-dur: 300ms;
+  --resize-ease: var(--ease-smooth-out);
+
+  /* Modal open / close */
+  --modal-open-dur: 250ms;
+  --modal-close-dur: 150ms;
+  --modal-scale: 0.96;
+  --modal-scale-close: 0.96;
+  --modal-ease: var(--ease-smooth-out);
+
+  /* Drawer / sheet */
+  --sheet-open-dur: 380ms;
+  --sheet-close-dur: 240ms;
+  --sheet-open-ease: var(--ease-smooth-out);
+  --sheet-close-ease: var(--ease-smooth-out);
+  --sheet-threshold: 30;
+
+  /* Panel reveal */
+  --panel-open-dur: 360ms;
+  --panel-close-dur: 280ms;
+  --panel-translate-y: 12px;
+  --panel-blur: 2px;
+  --panel-ease: var(--ease-smooth-out);
+
+  /* Page side-by-side */
+  --page-slide-dur: 260ms;
+  --page-fade-dur: 220ms;
+  --page-slide-distance: 10px;
+  --page-blur: 2px;
+  --page-slide-ease: var(--ease-smooth-out);
+
+  /* Toast open / close */
+  --toast-open: 350ms;
+  --toast-close: 250ms;
+  --toast-distance: 16px;
+  --toast-blur: 2px;
+  --toast-scale: 0.97;
+  --toast-ease: var(--ease-smooth-out);
+
+  /* Tabs sliding */
+  --tabs-dur: 250ms;
+  --tabs-ease: var(--ease-smooth-out);
+  --tabs-text-muted: rgba(24, 24, 29, 0.68);
+  --tabs-text-active: #18181d;
+  --tabs-bar-bg: #ececf1;
+  --tabs-pill-bg: #ffffff;
+
+  /* Notification badge */
+  --badge-slide-dur: 260ms;
+  --badge-pop-dur: 460ms;
+  --badge-pop-close-dur: 180ms;
+  --badge-fade-dur: 360ms;
+  --badge-fade-close-dur: 180ms;
+  --badge-blur: 2px;
+  --badge-offset-x: -6px;
+  --badge-offset-y: 8px;
+  --badge-slide-ease: var(--ease-smooth-out);
+  --badge-pop-ease: var(--ease-bounce);
+  --badge-close-ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Button press and hover */
+  --press-hover-in: 120ms;
+  --press-hover-out: 200ms;
+  --press-dur: 80ms;
+  --press-release: 150ms;
+  --press-scale: 0.97;
+  --press-icon-scale: 0.95;
+  --press-ease: var(--ease-smooth-out);
+
+  /* Focus ring (instant for fast keyboard Tab) */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: -1.5px;
+  --focus-ring-color: #5e4ae3;
+
+  /* List row enter and exit */
+  --rows-enter: 240ms;
+  --rows-exit: 150ms;
+  --rows-collapse: 200ms;
+  --rows-distance: 6px;
+  --rows-flash-dur: 1100ms;
+  --rows-flash: rgba(94, 74, 227, 0.08);
+  --rows-ease: var(--ease-smooth-out);
+
+  /* Thinking states & shimmer */
+  --think-swap: 150ms;
+  --think-distance: 6px;
+  --think-blur: 2px;
+  --think-shimmer: 1900ms;
+  --think-base: #5a5a68;
+  --think-highlight: #18181d;
+  --think-ease: ease-in-out;
+
+  /* Streaming text */
+  --stream-fade: 300ms;
+  --stream-blur: 1px;
+  --stream-ease: var(--ease-smooth-out);
+
+  /* Skeleton loader and reveal */
+  --pulse-dur: 1200ms;
+  --pulse-min: 0.45;
+  --reveal-dur: 340ms;
+  --reveal-blur: 2px;
+  --reveal-ease: ease-in-out;
+
+  /* Error state shake */
+  --shake-distance: 6px;
+  --shake-overshoot: 4px;
+  --shake-dur-a: 80ms;
+  --shake-dur-b: 60ms;
+  --shake-ease: var(--ease-smooth-out);
+  --revert-dur: 280ms;
+
+  /* Chip add/remove */
+  --chips-enter: 200ms;
+  --chips-exit: 100ms;
+  --chips-collapse: 180ms;
+  --chips-scale: 0.92;
+  --chips-blur: 2px;
+  --chips-ease: var(--ease-smooth-out);
+
+  /* Copy to clipboard */
+  --copy-dur: 280ms;
+  --copy-scale: 0.25;
+  --copy-blur: 3px;
+  --copy-ease: var(--ease-smooth-out);
+}
+
+[data-theme='dark'] {
+  --tabs-text-muted: rgba(240, 240, 243, 0.65);
+  --tabs-text-active: #f4f4f7;
+  --tabs-bar-bg: #17171b;
+  --tabs-pill-bg: #313137;
+  --focus-ring-color: #b4a5ff;
+  --rows-flash: rgba(180, 165, 255, 0.12);
+  --think-base: #9c9caa;
+  --think-highlight: #ffffff;
+}
+
+/* ── Button press and hover ──────────────────────────────────────────── */
+.t-press {
+  transition:
+    scale var(--press-release) var(--press-ease),
+    background-color var(--press-hover-out) ease,
+    border-color var(--press-hover-out) ease,
+    color var(--press-hover-out) ease,
+    box-shadow var(--press-hover-out) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .t-press:hover {
+    transition-duration:
+      var(--press-release),
+      var(--press-hover-in),
+      var(--press-hover-in),
+      var(--press-hover-in),
+      var(--press-hover-in);
+  }
+}
+.t-press:active {
+  scale: var(--press-scale);
+  transition-duration:
+    var(--press-dur),
+    var(--press-hover-in),
+    var(--press-hover-in),
+    var(--press-hover-in),
+    var(--press-hover-in);
+}
+.t-press--icon:active {
+  scale: var(--press-icon-scale);
+}
+
+/* ── Focus ring (instant keyboard visibility) ────────────────────────── */
+.t-focus-ring:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* ── Tabs sliding ────────────────────────────────────────────────────── */
+.t-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--tabs-bar-bg);
+}
+.t-tab {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  color: var(--tabs-text-muted);
+  transition: color var(--tabs-dur) var(--tabs-ease);
+}
+.t-tab[aria-selected='true'],
+.t-tab.on,
+.t-tab.selected {
+  color: var(--tabs-text-active);
+}
+.t-tabs-pill {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  height: calc(100% - 6px);
+  width: 0;
+  background: var(--tabs-pill-bg);
+  border-radius: 7px;
+  box-shadow: 0 1px 3px rgba(15, 15, 25, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  transform: translateX(0);
+  transition:
+    transform var(--tabs-dur) var(--tabs-ease),
+    width var(--tabs-dur) var(--tabs-ease);
+  will-change: transform, width;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ── Modal open / close ──────────────────────────────────────────────── */
+.t-modal {
+  transform-origin: center;
+  transform: scale(var(--modal-scale));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--modal-open-dur) var(--modal-ease),
+    opacity var(--modal-open-dur) var(--modal-ease);
+}
+.t-modal.is-open {
+  transform: scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+.t-modal.is-closing {
+  transform: scale(var(--modal-scale-close));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--modal-close-dur) var(--modal-ease),
+    opacity var(--modal-close-dur) var(--modal-ease);
+}
+
+@keyframes t-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(var(--modal-scale));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes t-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes t-sheet-in {
+  from {
+    opacity: 0.72;
+    transform: translateY(calc(100% + 16px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.t-sheet-handle {
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 12px;
+  border-radius: 99px;
+  background: rgba(120, 120, 140, 0.35);
+}
+
+/* ── Toast open / close ──────────────────────────────────────────────── */
+.t-toast {
+  opacity: 0;
+  transform: translate(-50%, calc(var(--toast-distance) * -1)) scale(var(--toast-scale));
+  filter: blur(var(--toast-blur));
+  pointer-events: none;
+  transition:
+    opacity var(--toast-close) var(--toast-ease),
+    transform var(--toast-close) var(--toast-ease),
+    filter var(--toast-close) var(--toast-ease);
+}
+.t-toast.is-open {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+  filter: blur(0);
+  transition:
+    opacity var(--toast-open) var(--toast-ease),
+    transform var(--toast-open) var(--toast-ease),
+    filter var(--toast-open) var(--toast-ease);
+}
+
+/* ── Panel & row entrance ────────────────────────────────────────────── */
+@keyframes t-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--panel-translate-y));
+    filter: blur(var(--panel-blur));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+.t-panel-enter {
+  animation: t-panel-enter var(--panel-open-dur) var(--panel-ease) both;
+}
+
+@keyframes t-page-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(var(--page-slide-distance));
+    filter: blur(var(--page-blur));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+    filter: blur(0);
+  }
+}
+@keyframes t-page-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--page-slide-distance) * -1));
+    filter: blur(var(--page-blur));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+    filter: blur(0);
+  }
+}
+.t-page-in-right {
+  animation: t-page-from-right var(--page-slide-dur) var(--page-slide-ease) both;
+}
+.t-page-in-left {
+  animation: t-page-from-left var(--page-slide-dur) var(--page-slide-ease) both;
+}
+
+@keyframes t-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rows-distance));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.t-row-enter {
+  animation: t-row-in var(--rows-enter) var(--rows-ease) both;
+}
+@keyframes t-row-flash {
+  from { background-color: var(--rows-flash); }
+  to { background-color: transparent; }
+}
+.t-row-flash {
+  animation: t-row-flash var(--rows-flash-dur) ease-out;
+}
+
+/* ── Streaming bubble reveal ─────────────────────────────────────────── */
+@keyframes t-stream-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(var(--stream-blur));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+.t-stream-in {
+  animation: t-stream-in var(--stream-fade) var(--stream-ease) both;
+}
+
+/* ── Thinking states (shimmer text) ──────────────────────────────────── */
+.t-think-text {
+  position: relative;
+  display: inline-block;
+  color: var(--think-base);
+  white-space: nowrap;
+}
+.t-think-text::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 35%,
+    var(--think-highlight) 50%,
+    transparent 65%,
+    transparent 100%
+  );
+  background-size: 400% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: t-think-shimmer var(--think-shimmer) linear infinite;
+}
+@keyframes t-think-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0% 0; }
+}
+
+/* ── Notification badge pop-in ───────────────────────────────────────── */
+@keyframes t-badge-pop {
+  0% {
+    opacity: 0;
+    transform: translate(var(--badge-offset-x), var(--badge-offset-y)) scale(0.4);
+    filter: blur(var(--badge-blur));
+  }
+  65% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1.06);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+.t-badge-pop {
+  animation: t-badge-pop var(--badge-pop-dur) var(--badge-pop-ease) both;
+}
+
+/* ── Skeleton pulse ──────────────────────────────────────────────────── */
+@keyframes t-skel-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: var(--pulse-min); }
+}
+.t-skel-pulse > * {
+  animation: t-skel-pulse var(--pulse-dur) ease-in-out infinite;
+}
+
+/* ── Error state shake ───────────────────────────────────────────────── */
+.t-input.is-shaking {
+  animation: t-input-shake calc(var(--shake-dur-a) * 2 + var(--shake-dur-b) * 2) linear;
+}
+@keyframes t-input-shake {
+  0% { transform: translateX(0); animation-timing-function: var(--shake-ease); }
+  28.57% { transform: translateX(var(--shake-distance)); animation-timing-function: var(--shake-ease); }
+  57.14% { transform: translateX(calc(var(--shake-distance) * -1)); animation-timing-function: var(--shake-ease); }
+  78.57% { transform: translateX(var(--shake-overshoot)); animation-timing-function: var(--shake-ease); }
+  100% { transform: translateX(0); }
+}
+
+/* ── Card resize ─────────────────────────────────────────────────────── */
+.t-resize {
+  transition:
+    width var(--resize-dur) var(--resize-ease),
+    height var(--resize-dur) var(--resize-ease);
+}
+
+/* ── Reduced motion guard (all recipes) ──────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-press-scale: 1;
+    --motion-press-scale-icon: 1;
+  }
+  .t-press:active,
+  .t-press--icon:active {
+    scale: none;
+  }
+  .t-tabs-pill,
+  .t-tab,
+  .t-modal,
+  .t-toast,
+  .t-resize {
+    transition: none !important;
+  }
+  .t-panel-enter,
+  .t-page-in-right,
+  .t-page-in-left,
+  .t-row-enter,
+  .t-row-flash,
+  .t-stream-in,
+  .t-badge-pop,
+  .t-skel-pulse > *,
+  .t-input.is-shaking,
+  .t-think-text::before {
+    animation: none !important;
+  }
+  .t-think-text::before {
+    display: none !important;
+  }
+}

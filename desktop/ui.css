@@ -2961,3 +2961,166 @@ select.ctrl {
 [data-theme='light'] .entry+.entry {
   border-top-color: var(--line);
 }
+
+/* =====================================================================
+   TRANSITIONS.DEV & DESIGN-FIRST POLISH LAYER
+   Uses shared tokens from desktop/transitions.css
+   ===================================================================== */
+:root {
+  --faint: #9393a3;
+}
+[data-theme='light'] {
+  --faint: #636370;
+}
+
+/* Press & hover rhythm on buttons (never animate outline) */
+button {
+  transition:
+    scale var(--press-release) var(--press-ease),
+    background-color var(--press-hover-out) ease,
+    border-color var(--press-hover-out) ease,
+    color var(--press-hover-out) ease,
+    box-shadow var(--press-hover-out) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  button:hover {
+    transition-duration:
+      var(--press-release),
+      var(--press-hover-in),
+      var(--press-hover-in),
+      var(--press-hover-in),
+      var(--press-hover-in);
+  }
+}
+button:active {
+  scale: var(--press-scale);
+  transition-duration:
+    var(--press-dur),
+    var(--press-hover-in),
+    var(--press-hover-in),
+    var(--press-hover-in),
+    var(--press-hover-in);
+}
+button.icon:active,
+.compose .send:active {
+  scale: var(--press-icon-scale);
+}
+
+/* Instant keyboard-only focus ring */
+button:focus-visible,
+select:focus-visible,
+.field:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+[data-theme='light'] button:focus-visible,
+[data-theme='light'] select:focus-visible {
+  outline-color: var(--purple);
+}
+
+/* Modals open with subtle scale + rise */
+dialog[open] {
+  animation: t-dialog-in var(--modal-open-dur) var(--modal-ease) both;
+}
+dialog::backdrop {
+  animation: t-backdrop-in var(--modal-open-dur) var(--modal-ease) both;
+}
+
+/* Notice toast: smooth vertical rise + cross-blur (keeps .on contract & hides cleanly for AT/tests) */
+#notice {
+  display: block;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, calc(var(--toast-distance) * -1)) scale(var(--toast-scale));
+  filter: blur(var(--toast-blur));
+  pointer-events: none;
+  transition:
+    opacity var(--toast-close) var(--toast-ease),
+    transform var(--toast-close) var(--toast-ease),
+    filter var(--toast-close) var(--toast-ease),
+    visibility 0s linear var(--toast-close);
+}
+#notice.on {
+  display: block;
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0) scale(1);
+  filter: blur(0);
+  transition:
+    opacity var(--toast-open) var(--toast-ease),
+    transform var(--toast-open) var(--toast-ease),
+    filter var(--toast-open) var(--toast-ease),
+    visibility 0s linear 0s;
+}
+
+/* Subtle skeleton pulse on startup */
+.skeleton > * {
+  animation: t-skel-pulse var(--pulse-dur) ease-in-out infinite;
+}
+
+/* Smooth pane & compose elevation transitions */
+.pane {
+  transition: border-color var(--motion-hover-out) ease, box-shadow var(--motion-hover-out) ease;
+}
+.compose {
+  transition: border-color var(--duration-quick) ease, box-shadow var(--duration-quick) ease, background-color var(--duration-quick) ease;
+}
+.switch button,
+.tabs button,
+.filters button {
+  transition:
+    scale var(--press-release) var(--press-ease),
+    background-color var(--tabs-dur) var(--tabs-ease),
+    color var(--tabs-dur) var(--tabs-ease),
+    box-shadow var(--tabs-dur) var(--tabs-ease);
+}
+.queue-item {
+  animation: t-row-in var(--rows-enter) var(--rows-ease) both;
+}
+
+/* Crisp typographic rhythm & tabular numerals */
+.count,
+.metric,
+.data-row,
+.author time,
+.branch-pill,
+.quote-line,
+.quote-total strong {
+  font-variant-numeric: tabular-nums;
+}
+h1 {
+  letter-spacing: -0.042em;
+  line-height: 1.18;
+}
+.sectiontitle {
+  letter-spacing: 0.015em;
+}
+
+/* Enhanced button press feel on primary actions */
+.action {
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.28), 0 1px 4px rgba(15, 15, 25, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:active,
+  button.icon:active,
+  .compose .send:active {
+    scale: none;
+  }
+  dialog[open],
+  dialog::backdrop,
+  .skeleton > *,
+  .queue-item {
+    animation: none !important;
+  }
+  #notice,
+  .pane,
+  .compose,
+  .switch button,
+  .tabs button,
+  .filters button {
+    transition: none !important;
+  }
+}
