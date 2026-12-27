@@ -501,9 +501,15 @@ function settings() {
   </div>
   ${
     rc.running
-      ? `<div class="info" style="margin-top:12px"><small>URL</small><span class="grow wrap">${esc(rc.url)}</span>${B('copyRcUrl', I('Copy', 13) + 'Copy link', 'ctrl mini')}</div>
-  <div class="info"><small>Token</small><span class="grow wrap" style="font-family:var(--mono)">${esc(rc.token.slice(0, 8))}••••••••••••</span>${B('copyRcToken', I('Copy', 13) + 'Copy token', 'ctrl mini')}</div>
-  <small class="block">Anyone with the link or token can steer active sessions. Rotate the token anytime to disconnect clients.</small>`
+      ? `<div class="rc-pair flex" style="margin-top:14px;align-items:flex-start;gap:18px;flex-wrap:wrap">
+  ${rc.qrSvg ? `<div class="rc-qr" role="img" aria-label="Remote Control pairing QR code">${rc.qrSvg}</div>` : ''}
+  <div class="grow" style="min-width:220px">
+    <div class="info"><small>URL</small><span class="grow wrap">${esc(rc.url)}</span>${B('copyRcUrl', I('Copy', 13) + 'Copy link', 'ctrl mini')}</div>
+    <div class="info"><small>Token</small><span class="grow wrap" style="font-family:var(--mono)">${esc(rc.token.slice(0, 8))}••••••••••••</span>${B('copyRcToken', I('Copy', 13) + 'Copy token', 'ctrl mini')}</div>
+    <small class="block" style="margin-top:8px">${rc.lan ? 'Scan with your phone camera on the same Wi-Fi to pair immediately.' : 'Currently bound to localhost only. Switch to LAN (same Wi-Fi) to scan from your phone.'}</small>
+    <small class="block">Anyone with this QR code or token can steer active sessions. Rotate anytime to revoke.</small>
+  </div>
+</div>`
       : ''
   }
  </div>`

@@ -2433,6 +2433,21 @@ select.ctrl {
   flex: none;
 }
 
+.rc-qr {
+  flex: none;
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(15, 15, 25, 0.08);
+  line-height: 0;
+}
+.rc-qr svg {
+  width: 176px;
+  height: 176px;
+  display: block;
+}
+
 /* t3code-inspired Prompt Queue + Git Diff + Worktree Badges */
 .queue-strip {
   display: flex;

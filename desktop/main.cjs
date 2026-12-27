@@ -7,6 +7,21 @@ const readline = require('node:readline')
 const { randomUUID } = require('node:crypto')
 const { pathToFileURL } = require('node:url')
 const { createRemoteServer } = require('./remote.cjs')
+const QRCode = require('qrcode')
+async function withQr(st) {
+  if (!st?.running || !st.pairUrl) return { ...st, qrSvg: '' }
+  try {
+    const qrSvg = await QRCode.toString(st.pairUrl, {
+      type: 'svg',
+      margin: 2,
+      width: 176,
+      color: { dark: '#18181d', light: '#ffffff' },
+    })
+    return { ...st, qrSvg }
+  } catch {
+    return { ...st, qrSvg: '' }
+  }
+}
 const base = path.resolve(__dirname, '..')
 const win32 = process.platform === 'win32'
 const page = pathToFileURL(path.join(__dirname, 'index.html')).href
@@ -301,10 +316,10 @@ ipcMain.handle('rpc', async (event, method, a = {}) => {
   }
   if (method === 'launch') return openTerm(a)
   if (method === 'handoffDirect') return relayHandoff(a)
-  if (method === 'remoteStatus') return remote.status()
-  if (method === 'remoteStart') return remote.start(a)
-  if (method === 'remoteStop') return remote.stop()
-  if (method === 'remoteRotate') return remote.rotateToken()
+  if (method === 'remoteStatus') return withQr(remote.status())
+  if (method === 'remoteStart') return withQr(await remote.start(a))
+  if (method === 'remoteStop') return withQr(await remote.stop())
+  if (method === 'remoteRotate') return withQr(remote.rotateToken())
   if (method === 'prompt') return sendPromptToKey(a.key, a.text)
   throw Error('Unknown action')
 })
