@@ -1,5 +1,5 @@
 'use strict'
-const { app, BrowserWindow, ipcMain, dialog, session, clipboard } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, session, clipboard, powerMonitor, powerSaveBlocker } = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -50,10 +50,22 @@ const vault = path.join(
 const jobs = new Map(),
   terminals = new Map(),
   termBySid = new Map(),
-  termBuffers = new Map()
+  termBuffers = new Map(),
+  termSources = new Map()
 let remote = null
 let providers = null
+let wakeBlockerId = null
 let syncDebounce = null
+function syncWakeBlocker() {
+  const st = remote?.status?.()
+  const want = Boolean(st?.running && st?.config?.stayAwake)
+  if (want && (wakeBlockerId === null || !powerSaveBlocker.isStarted(wakeBlockerId))) {
+    try { wakeBlockerId = powerSaveBlocker.start('prevent-app-suspension') } catch {}
+  } else if (!want && wakeBlockerId !== null) {
+    try { if (powerSaveBlocker.isStarted(wakeBlockerId)) powerSaveBlocker.stop(wakeBlockerId) } catch {}
+    wakeBlockerId = null
+  }
+}
 function scheduleSync() {
   if (closing || syncDebounce) return
   syncDebounce = setTimeout(() => {
@@ -86,7 +98,11 @@ async function sendPromptToKey(key, textRaw) {
     .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/g, '')
     .trim()
   if (!cleaned) throw Error('Enter a message first.')
-  if (cleaned.includes('\n')) {
+  if (termSources.get(key) === 'recall' && cleaned.includes('\n')) {
+    // Line-based Recall Local input() on Windows ConPTY strips raw newlines inside bracketed paste,
+    // which otherwise glues adjacent words together ("charge\ncheckout" -> "chargecheckout").
+    term.write(cleaned.replace(/\s*\n+\s*/g, ' '))
+  } else if (cleaned.includes('\n')) {
     term.write('\x1b[200~' + cleaned + '\x1b[201~')
   } else {
     term.write(cleaned)
@@ -252,22 +268,78 @@ async function openTerm(a) {
     cwd,
     env: { ...process.env, TERM: 'xterm-256color', PYTHONUTF8: '1', RECALL_SESSION_ID: sid },
   })
+  proc._recallStartedAt = Date.now()
   terminals.set(key, proc)
   termBySid.set(sid, key)
   termBuffers.set(sid, '')
+  termSources.set(key, source)
   proc.onData((data) => {
     emit('term:out', key, data)
     appendBuffer(sid, data)
   })
   proc.onExit(({ exitCode }) => {
     terminals.delete(key)
+    termSources.delete(key)
     if (termBySid.get(sid) === key) termBySid.delete(sid)
+    remote?.stopPreview?.(sid)
     emit('term:exit', key, exitCode)
     remote?.broadcast('exit', { sid, code: exitCode })
     if (!closing) call('sync').catch(() => { })
   })
   remote?.broadcast('change', { sid })
   return { key, source, sid, cwd }
+}
+async function createStructuredSession(a = {}, { allowDialog = false } = {}) {
+  const source = a.source
+  if (!['claude', 'antigravity'].includes(source)) throw Error('Choose Claude Code or Antigravity.')
+  const info = await call('home')
+  const tool = info.tools?.[source]
+  if (!tool?.cli || !fs.existsSync(tool.cli)) {
+    throw Error(`${source === 'claude' ? 'Claude Code' : 'Antigravity'} CLI is not installed.`)
+  }
+  if (source === 'claude') {
+    const health = await providers.probeHealth(true)
+    if (health?.claude?.loggedIn === false) {
+      throw Error('Claude Code is not signed in. Open Settings → Providers → Sign in to Claude (runs /login).')
+    }
+  }
+  let folder = a.folder || ''
+  if (win32 && folder && /^[\\/]{2}/.test(folder)) folder = ''
+  if (!folder || !path.isAbsolute(folder) || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
+    if (a.isolated || !allowDialog) {
+      folder = process.env.USERPROFILE || process.env.HOME || path.dirname(vault)
+    } else {
+      const picked = await dialog.showOpenDialog(win, {
+        title: 'Choose a trusted project folder',
+        properties: ['openDirectory'],
+      })
+      if (picked.canceled) return null
+      folder = picked.filePaths[0]
+    }
+  }
+  if (a.worktree && folder && fs.existsSync(folder)) {
+    const wt = await call('createWorktree', { folder, title: String(a.title || '') })
+    folder = wt.path
+  }
+  const sid = await call('room', { source, folder, title: String(a.title || '') })
+  const runtime = await providers.start({
+    sid,
+    source,
+    cwd: folder,
+    native: '',
+    origin: '',
+    title: String(a.title || ''),
+  })
+  if (a.refSid && a.refSid !== sid) {
+    try {
+      const ctx = await call('context', { sid: a.refSid })
+      const refRec = await call('session', { sid: a.refSid })
+      const note = `Connected reference from ${refRec?.label || a.refSid}\nProject: ${ctx.project || '—'}\nInstructions: ${ctx.instructions || '—'}`
+      await call('handoff', { sid: a.refSid, target: sid, body: note.slice(0, 4000) })
+    } catch {}
+  }
+  remote?.broadcast('change', { sid })
+  return { sid, source, folder, runtime }
 }
 const allowed = new Set([
   'home',
@@ -290,6 +362,7 @@ const allowed = new Set([
   'seen',
   'handoff',
   'forget',
+  'importChatgptMemories',
   'skills',
   'readSkill',
   'shareSkill',
@@ -301,11 +374,23 @@ ipcMain.handle('rpc', async (event, method, a = {}) => {
   if (allowed.has(method)) return call(method, a)
   if (method === 'pick') {
     const picked = await dialog.showOpenDialog(win, {
-      title: 'Select history',
+      title: a.source === 'chatgpt' ? 'Select ChatGPT export (.zip or conversations.json)' : 'Select history',
       properties: [a.folder ? 'openDirectory' : 'openFile'],
       filters: a.folder ? [] : [{ name: 'Conversations', extensions: ['jsonl', 'json', 'zip'] }],
     })
     return picked.canceled ? null : call('add', { source: a.source, path: picked.filePaths[0] })
+  }
+  if (method === 'pickMemoryFile') {
+    const picked = await dialog.showOpenDialog(win, {
+      title: 'Select ChatGPT saved memories file',
+      properties: ['openFile'],
+      filters: [{ name: 'Memory text', extensions: ['txt', 'md', 'json'] }],
+    })
+    if (picked.canceled) return null
+    const filePath = picked.filePaths[0]
+    const st = fs.statSync(filePath)
+    if (!st.isFile() || st.size > 128 * 1024) throw Error('Choose a text or JSON file up to 128 KiB.')
+    return { name: path.basename(filePath), text: fs.readFileSync(filePath, 'utf8') }
   }
   if (method === 'backup' || method === 'export') {
     const backup = method === 'backup'
@@ -342,12 +427,35 @@ ipcMain.handle('rpc', async (event, method, a = {}) => {
   if (method === 'launch') return openTerm(a)
   if (method === 'handoffDirect') return relayHandoff(a)
   if (method === 'remoteStatus') return withQr(remote.status())
-  if (method === 'remoteStart') return withQr(await remote.start(a))
-  if (method === 'remoteStop') return withQr(await remote.stop())
+  if (method === 'remoteStart') {
+    const res = await remote.start(a)
+    syncWakeBlocker()
+    return withQr(res)
+  }
+  if (method === 'remoteStop') {
+    const res = await remote.stop()
+    syncWakeBlocker()
+    return withQr(res)
+  }
   if (method === 'remoteRotate') return withQr(remote.rotateToken())
+  if (method === 'remoteReconnect') return withQr(await remote.reconnectTunnel())
+  if (method === 'remoteUpdateConfig') {
+    const res = await remote.updateConfig(a)
+    syncWakeBlocker()
+    return withQr(res)
+  }
   if (method === 'providerHealth') return providers.probeHealth(Boolean(a.force))
   if (method === 'providerList') return providers.listActive()
   if (method === 'providerSnapshot') return providers.getSnapshot(a.sid)
+  if (method === 'providerMedia') return providers.getMediaDataUrl(a.sid, a.mediaId)
+  if (method === 'previewStop') {
+    remote?.stopPreview?.(a.sid)
+    return withQr(remote.status())
+  }
+  if (method === 'providerCreate') {
+    const res = await createStructuredSession(a, { allowDialog: true })
+    return res
+  }
   if (method === 'providerStart') {
     const rec = await call('session', { sid: a.sid })
     return providers.start({
@@ -394,6 +502,7 @@ ipcMain.handle('rpc', async (event, method, a = {}) => {
       env: { ...process.env, TERM: 'xterm-256color' },
     })
     const sid = await call('room', { source: 'claude', folder: cwd, title: 'Claude Sign-In (/login)' })
+    proc._recallStartedAt = Date.now()
     terminals.set(key, proc)
     termBySid.set(sid, key)
     termBuffers.set(sid, '')
@@ -401,6 +510,7 @@ ipcMain.handle('rpc', async (event, method, a = {}) => {
     proc.onExit(({ exitCode }) => {
       terminals.delete(key)
       if (termBySid.get(sid) === key) termBySid.delete(sid)
+      remote?.stopPreview?.(sid)
       emit('term:exit', key, exitCode)
       providers.probeHealth(true).catch(() => {})
     })
@@ -420,8 +530,12 @@ ipcMain.on('term:action', (event, action, key, data) => {
   if (action === 'close') {
     // The user already confirmed stop. A Windows exit event may arrive after the window closes.
     terminals.delete(key)
+    termSources.delete(key)
     for (const [sid, k] of termBySid.entries()) {
-      if (k === key) termBySid.delete(sid)
+      if (k === key) {
+        termBySid.delete(sid)
+        remote?.stopPreview?.(sid)
+      }
     }
     term.kill()
   }
@@ -449,6 +563,7 @@ app.whenReady().then(async () => {
       emit('provider:event', ev)
       remote?.broadcast('provider', ev)
     },
+    onExit: (sid) => remote?.stopPreview?.(sid),
     onSyncNeeded: () => scheduleSync(),
   })
   remote = createRemoteServer({
@@ -475,6 +590,8 @@ app.whenReady().then(async () => {
         tools: h.tools,
         pins: h.pins,
         status: h.status,
+        lastSync: h.status?.lastSync || '',
+        vectors: h.vectors || 0,
       }
     },
     getProviders: (force) => providers.probeHealth(force),
@@ -485,38 +602,30 @@ app.whenReady().then(async () => {
       remote?.broadcast('auto_approve', r)
       return r
     },
+    getSessionRootPids: (sid) => {
+      const roots = []
+      const live = liveTermForSid(sid)
+      if (live?.proc?.pid) roots.push({ pid: live.proc.pid, startedAtMs: live.proc._recallStartedAt || null })
+      const pRoot = providers?.getRootPid?.(sid)
+      if (pRoot?.pid) roots.push(pRoot)
+      return roots
+    },
     getSession: async (sid, offset) => {
-      const d = await call('session', { sid, offset })
+      const [d, h] = await Promise.all([call('session', { sid, offset }), call('home')])
+      const rt = providers.getSnapshot(sid)
       return {
         ...d,
-        runtime: providers.getSnapshot(sid),
+        lastSync: h.status?.lastSync || '',
+        runtime: rt,
         ptyLive: Boolean(liveTermForSid(sid)),
+        preview: remote?.getPreview?.(sid) || null,
       }
     },
+    getMedia: (sid, mediaId) => providers.getMedia(sid, mediaId),
     getTermOutput: (sid) => ({ sid, running: Boolean(liveTermForSid(sid)), text: termBuffers.get(sid) || '' }),
     getDiff: (folder) => call('gitInfo', { folder }),
     search: (query, project, source) => call('search', { query, project, source, limit: 25 }),
-    create: async (body) => {
-      const source = body.source
-      if (!['claude', 'antigravity'].includes(source)) throw Error('Choose Claude Code or Antigravity.')
-      let folder = body.folder && fs.existsSync(body.folder) ? body.folder : (process.env.USERPROFILE || process.env.HOME)
-      if (body.worktree && body.folder && fs.existsSync(body.folder)) {
-        const wt = await call('createWorktree', { folder: body.folder, title: String(body.title || '') })
-        folder = wt.path
-      }
-      const sid = await call('room', { source, folder, title: String(body.title || '') })
-      const run = await providers.start({ sid, source, cwd: folder, native: '', origin: '', title: String(body.title || '') })
-      if (body.refSid && body.refSid !== sid) {
-        try {
-          const ctx = await call('context', { sid: body.refSid })
-          const refRec = await call('session', { sid: body.refSid })
-          const note = `Connected reference from ${refRec?.label || body.refSid}\nProject: ${ctx.project || '—'}\nInstructions: ${ctx.instructions || '—'}`
-          await call('handoff', { sid: body.refSid, target: sid, body: note.slice(0, 4000) })
-        } catch {}
-      }
-      remote?.broadcast('change', { sid })
-      return { sid, source, folder, runtime: run }
-    },
+    create: (body) => createStructuredSession({ ...body, isolated: true }, { allowDialog: false }),
     launch: async (body) => {
       const rec = await call('session', { sid: body.sid })
       if (rec && (rec.source === 'claude' || rec.source === 'antigravity') && !body.pty) {
@@ -626,6 +735,23 @@ app.whenReady().then(async () => {
     closing = true
   })
   await win.loadFile(path.join(__dirname, 'index.html'))
+  powerMonitor.on('resume', () => {
+    if (remote?.status?.().mode === 'tunnel') remote.reconnectTunnel().catch(() => {})
+  })
+  powerMonitor.on('unlock-screen', () => {
+    if (remote?.status?.().mode === 'tunnel' && remote.status().tunnelState !== 'connected') {
+      remote.reconnectTunnel().catch(() => {})
+    }
+  })
+  app.on('before-quit', () => {
+    if (wakeBlockerId !== null) {
+      try { if (powerSaveBlocker.isStarted(wakeBlockerId)) powerSaveBlocker.stop(wakeBlockerId) } catch {}
+      wakeBlockerId = null
+    }
+  })
+  if (remote?.getConfig?.().autoStart) {
+    remote.start({ mode: 'tunnel' }).then(() => syncWakeBlocker()).catch(() => {})
+  }
   const poll = async () => {
     try {
       if ((await call('home')).sources !== null) await call('sync')

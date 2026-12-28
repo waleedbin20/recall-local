@@ -1,0 +1,255 @@
+@import "tailwindcss";
+
+/* Single semantic theme source for Recall Mobile (Claude / ChatGPT mobile aesthetic). */
+:root {
+  --canvas: #faf9f7;
+  --side: #f3f1ed;
+  --surface: #ffffff;
+  --surface-glass: rgba(250, 249, 247, 0.88);
+  --well: #f2f0ec;
+  --line: #e5e2dc;
+  --line-soft: #eeece7;
+  --ink: #17171a;
+  --ink-mute: #52515b;
+  --ink-faint: #6f6e78;
+  --accent: #5e4ae3;
+  --accent-hover: #4e3bc9;
+  --accent-soft: #f0edfd;
+  --accent-border: #d7cffb;
+  --accent-ink: #ffffff;
+  --user-bg: #efede9;
+  --user-border: #e3e0da;
+  --green: #146c43;
+  --green-soft: #e6f6ee;
+  --amber: #8f570a;
+  --amber-soft: #fef4e2;
+  --red: #b42318;
+  --red-soft: #feeceb;
+  --shadow-xs: 0 1px 2px rgba(20, 18, 25, 0.04);
+  --shadow-sm: 0 4px 16px rgba(20, 18, 25, 0.07);
+  --shadow-lg: 0 18px 50px rgba(20, 18, 25, 0.16);
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --canvas: #111114;
+  --side: #151519;
+  --surface: #1b1b20;
+  --surface-glass: rgba(17, 17, 20, 0.88);
+  --well: #232329;
+  --line: #2e2e37;
+  --line-soft: #24242c;
+  --ink: #f3f3f6;
+  --ink-mute: #acabba;
+  --ink-faint: #8e8e9d;
+  --accent: #b4a5ff;
+  --accent-hover: #c6baff;
+  --accent-soft: #26203b;
+  --accent-border: #4b3e76;
+  --accent-ink: #17122b;
+  --user-bg: #25252d;
+  --user-border: #34343f;
+  --green: #6bd5a4;
+  --green-soft: #152b22;
+  --amber: #f0bf75;
+  --amber-soft: #2f2516;
+  --red: #f57c73;
+  --red-soft: #311a1a;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.34);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.56);
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    font-size: 15.5px;
+    line-height: 1.55;
+    letter-spacing: -0.011em;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Outer-only focus ring (zero inner textarea box). */
+.composer-shell:focus-within {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-sm) !important;
+}
+.composer-shell textarea:focus,
+.composer-shell textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.focus-ring:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Subtle Claude-style thinking shimmer (only when genuinely active). */
+@keyframes rc-shimmer {
+  0% { background-position: 120% 0; }
+  100% { background-position: -120% 0; }
+}
+.think-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--ink-mute) 0%,
+    var(--ink-mute) 36%,
+    var(--ink) 50%,
+    var(--ink-mute) 64%,
+    var(--ink-mute) 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: rc-shimmer 2s linear infinite;
+}
+
+/* Smooth grid-rows accordion for Claude-style thinking & tool disclosure. */
+.disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms var(--ease-smooth);
+}
+.disclosure[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.disclosure > div {
+  overflow: hidden;
+}
+
+@keyframes rc-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.anim-enter {
+  animation: rc-enter 200ms var(--ease-smooth) both;
+}
+
+@keyframes rc-drawer-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+.anim-drawer {
+  animation: rc-drawer-in 240ms var(--ease-smooth) both;
+}
+
+@keyframes rc-sheet-in {
+  from { transform: translateY(20px); opacity: 0.7; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.anim-sheet {
+  animation: rc-sheet-in 220ms var(--ease-smooth) both;
+}
+
+@keyframes rc-spin {
+  to { transform: rotate(360deg); }
+}
+.anim-spin {
+  animation: rc-spin 0.8s linear infinite;
+}
+
+@keyframes rc-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.88); }
+}
+.anim-pulse-dot {
+  animation: rc-pulse-dot 1.4s ease-in-out infinite;
+}
+
+@keyframes rc-cursor {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.stream-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin-left: 3px;
+  vertical-align: -2px;
+  animation: rc-cursor 0.9s steps(1) infinite;
+}
+
+/* Scrollbar minimalism */
+.thin-scroll {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .think-shimmer {
+    animation: none !important;
+    background: none !important;
+    color: var(--ink-mute) !important;
+    -webkit-text-fill-color: var(--ink-mute) !important;
+  }
+  .disclosure {
+    transition: none !important;
+  }
+  .anim-enter,
+  .anim-drawer,
+  .anim-sheet,
+  .anim-spin,
+  .anim-pulse-dot,
+  .stream-cursor {
+    animation: none !important;
+  }
+}

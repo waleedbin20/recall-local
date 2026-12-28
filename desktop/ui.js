@@ -35,12 +35,7 @@ function logo(i, s = 18) {
 const provider = (i) =>
   `<span class="provider p-${i}">${logo(i, 22)}</span>`
 function stripXml(s) {
-  if (!s || !String(s).includes('<')) return String(s || '')
-  const m = String(s).match(/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/)
-  if (m) return m[1].trim()
-  return String(s)
-    .replace(/<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/g, '')
-    .trim()
+  return window.RecallMarkdown ? window.RecallMarkdown.stripXml(s) : String(s || '')
 }
 function cleanTitle(s) {
   return stripXml(s).replace(/\s+/g, ' ').trim() || s
@@ -92,6 +87,26 @@ const date = (t) =>
       minute: '2-digit',
     })
     : 'Undated'
+const relSync = (t) => {
+  if (!t) return 'Never synced'
+  const ms = Date.now() - new Date(t).getTime()
+  if (!Number.isFinite(ms) || ms < 0) return 'Synced'
+  const mins = Math.floor(ms / 60000)
+  if (mins < 1) return 'Synced just now'
+  if (mins < 60) return 'Synced ' + mins + 'm ago'
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return 'Synced ' + hrs + 'h ago'
+  return 'Synced ' + Math.floor(hrs / 24) + 'd ago'
+}
+const provenanceLabel = (s, d, rt) => {
+  const origin = String(d?.origin || s?.origin || '')
+  if (origin === 'manual://chatgpt-saved-memory') return 'Manual saved-memory import'
+  if (rt?.active) return rt.mode === 'acp' ? 'Live ACP Chat (in-memory)' : 'Live stream-json (in-memory)'
+  if (s?.source === 'recall') return 'Local Recall room'
+  if (s?.source === 'chatgpt') return origin ? 'Manual history export' : 'ChatGPT'
+  if (origin) return 'Indexed local transcript'
+  return 'Local workspace'
+}
 const list = (body, empty = 'No sessions yet') =>
   '<div class="listbox">' + (body || '<div class="empty">' + esc(empty) + '</div>') + '</div>'
 const line = (a, ic, t, d = '') =>
@@ -130,6 +145,11 @@ const navs = [
   ['usage', 'ChartNoAxesColumn', 'Usage'],
 ]
 const terms = new Map(),
+  providerRuns = new Map(),
+  openProviderDetails = new Set(),
+  providerStickBottom = new Map(),
+  providerFeedRaf = new Map(),
+  providerPrevCounts = new Map(),
   drafts = new Map(),
   tabs = new Map(),
   details = new Map(),
@@ -154,9 +174,15 @@ let data,
   installedSkills = [],
   skillFilter = '',
   skillQuery = '',
+  inlineSkill = null,
+  skillsPromise = null,
   remoteInfo = { running: false, lan: false, url: '', pairUrl: '', token: '', clients: 0 },
   providerHealth = { antigravity: null, claude: null },
   autoApproveState = false,
+  expandedProjects = (() => {
+    try { return new Set(JSON.parse(localStorage.getItem('recall.expandedProjects') || '[]')) }
+    catch { return new Set() }
+  })(),
   period = 14,
   archive = false,
   showSubagents = false,
@@ -169,9 +195,17 @@ let data,
   navEntered = false
 const byId = (id) => data?.sessions.find((s) => s.sid === id)
 const live = (id) => terms.has(id) && !terms.get(id).exited
+const supportsChatProvider = (s) => Boolean(s && (s.source === 'antigravity' || s.source === 'claude'))
+const providerRun = (id) => providerRuns.get(id) || null
+const providerActive = (id) => Boolean(providerRuns.get(id)?.active)
+const isRunning = (id) => live(id) || providerActive(id)
 const canRun = (s) => s.source === 'recall' || Boolean(data.tools[s.source]?.cli)
 const group = () => [...new Set(panes.map((id) => byId(id)?.project).filter(Boolean))]
-const dot = (s) => '<i class="dot ' + (s.unread ? 'wait' : live(s.sid) ? '' : 'off') + '"></i>'
+const dot = (s) => {
+  const rt = providerRun(s.sid)
+  const cls = s.unread || rt?.status === 'waiting_approval' ? 'wait' : rt?.status === 'running' || rt?.status === 'starting' ? 'pulse' : isRunning(s.sid) ? '' : 'off'
+  return '<i class="dot ' + cls + '"></i>'
+}
 const title = (s) =>
   `<div class="flex who grow">${provider(idx(s))}<div class="grow"><h3 class="truncate" title="${esc(cleanTitle(s.title))}">${esc(cleanTitle(s.title))}</h3><small>${name(s)}</small></div></div>`
 function toast(msg) {
@@ -217,14 +251,18 @@ function sources() {
         : x.app
           ? 'Installed · no logs yet'
           : 'No local logs detected'
-      if (i === 3)
+      if (i === 3) {
+        const cgNote = x.app
+          ? 'Desktop app detected · No automatic sync — import history or saved memories'
+          : 'No automatic sync · Import history (.zip/.json) or saved memories'
         return (
           '<div class="checkbox">' +
           provider(i) +
-          '<span class="grow">ChatGPT<small class="block">Import an export</small></span>' +
-          B('import:chatgpt', 'Import', 'ctrl mini') +
+          '<span class="grow">ChatGPT<small class="block">' + esc(cgNote) + '</small></span>' +
+          B('chatgptImport', 'Import', 'ctrl mini') +
           '</div>'
         )
+      }
       return `<label class="checkbox">${provider(i)}<span class="grow">${providers[i]}<small class="block">${esc(label)}</small></span><input name="source" type="checkbox" value="${source}" ${checked ? 'checked' : ''}></label>`
     })
     .join('')
@@ -233,21 +271,28 @@ function welcome() {
   return `<div class="first"><section class="welcome"><div class="brand flex">${mark}Recall</div><h1>Bring your sessions together</h1><p class="desc">Choose the histories to keep on this computer.</p>${list(sources())}<div class="flex small">${I('LockKeyhole', 15)}Local storage · ${data.extras.length ? data.extras.length + ' additional sources' : 'No account required'}</div><div class="between setup-actions">${B('skip', 'Start empty', 'ctrl bare')}${primary('sources', 'Set up Recall ' + I('ArrowRight', 15))}</div></section></div>`
 }
 function status(s) {
-  return (
-    I('HardDrive', 15) +
-    (s.errors?.length
-      ? 'Check imports'
-      : s.phase === 'idle'
-        ? 'Local memory'
-        : s.phase === 'embedding'
-          ? 'Indexing ' + s.done + ' / ' + s.total
-          : 'Syncing…') +
-    I(s.errors?.length ? 'CircleHelp' : 'CircleCheck', 13, s.errors?.length ? 'warm' : 'green')
-  )
+  const syncing = s.phase === 'reading' || s.phase === 'embedding'
+  const text = s.errors?.length
+    ? 'Check imports'
+    : s.phase === 'embedding'
+      ? 'Indexing ' + s.done + ' / ' + s.total
+      : s.phase === 'reading'
+        ? 'Syncing ' + s.done + ' / ' + s.total
+        : relSync(s.lastSync)
+  const lead = syncing ? '<span class="t-spinner" aria-hidden="true"></span>' : I('HardDrive', 15)
+  const trail = syncing
+    ? ''
+    : I(s.errors?.length ? 'CircleHelp' : s.lastSync ? 'CircleCheck' : 'Clock', 13, s.errors?.length ? 'warm' : s.lastSync ? 'green' : 'quiet')
+  return lead + '<span class="grow truncate">' + esc(text) + '</span>' + trail
 }
 function side() {
   if (!sidebar) return ''
-  const open = [...new Set([...panes, ...terms.keys()])].map(byId).filter(Boolean)
+  const activeProviderIds = [...providerRuns.entries()].filter(([, r]) => r?.active).map(([sid]) => sid)
+  const open = [...new Set([...panes, ...terms.keys(), ...activeProviderIds])].map(byId).filter(Boolean)
+  const liveCount = new Set([
+    ...[...terms.entries()].filter(([, t]) => !t.exited).map(([sid]) => sid),
+    ...activeProviderIds,
+  ]).size
   const row = (s) =>
     B(
       'open:' + s.sid,
@@ -260,26 +305,41 @@ function side() {
   const visibleRecent = data.sessions.filter((s) => !s.archived && !s.pinned && !open.includes(s) && (showSubagents || !s.subagent))
   return `<aside class="sidebar"><div class="between brandbar">${B('nav:workspace', mark + 'Recall', 'brand')}${icon('sidebar', 'PanelLeft', 'Collapse sidebar')}</div>
  ${B('palette', I('Search') + '<span class="grow">Search</span><kbd>Ctrl K</kbd>', 'nav find')}
- <div class="navblock">${navs.map(([a, n, t]) => B('nav:' + a, I(n, 17) + '<span class="grow">' + t + '</span>' + (a === 'workspace' ? '<span class="count">' + ([...terms.values()].filter((t) => !t.exited).length || '') + '</span>' : a === 'sessions' && data.sessions.some((s) => s.unread) ? I('Mail', 14, 'warm') : ''), 'nav ' + (page === a ? 'on' : ''))).join('')}</div>
+ <div class="navblock">${navs.map(([a, n, t]) => B('nav:' + a, I(n, 17) + '<span class="grow">' + t + '</span>' + (a === 'workspace' ? '<span class="count">' + (liveCount || '') + '</span>' : a === 'sessions' && data.sessions.some((s) => s.unread) ? I('Mail', 14, 'warm') : ''), 'nav ' + (page === a ? 'on' : ''))).join('')}</div>
  <div class="scroll grow" id="sidescroll">${unpinned.length ? '<div class="between sectiontitle">Open sessions</div>' + unpinned.map(row).join('') : ''}
  ${pinnedSessions.length ? '<div class="between sectiontitle">Pinned</div>' + pinnedSessions.map(row).join('') : ''}
  <div class="between sectiontitle">Pinned projects${icon('projects', 'Ellipsis', 'Manage projects')}</div>
  ${data.pins
       .map((p) => {
-        let a = open.filter((s) => s.project === p)
-        let total = data.sessions.filter((s) => !s.archived && s.project === p).length
+        const pi = projects.indexOf(p)
+        const groupSessions = data.sessions.filter((s) => !s.archived && s.project === p && (showSubagents || !s.subagent || s.pinned))
+        const openInProj = open.filter((s) => s.project === p)
+        const isOpen = expandedProjects.has(p) || openInProj.length > 0
+        const shown = isOpen ? [...new Set([...openInProj, ...groupSessions.slice(0, 6)])] : []
         return (
+          '<div class="proj-group">' +
+          '<div class="flex tight proj-head">' +
           B(
-            'project:' + projects.indexOf(p),
-            I('FolderGit2', 16, 'purple') +
-            '<span class="grow truncate">' +
-            esc(base(p)) +
-            '</span>' +
-            (a.length ? '' : '<span class="count">' + (total || '') + '</span>') +
-            I(a.length ? 'ChevronDown' : 'ChevronRight', 13, 'quiet'),
-            'nav project',
+            'toggleProject:' + pi,
+            I(isOpen ? 'ChevronDown' : 'ChevronRight', 13, 'quiet'),
+            'icon proj-chev',
+            (isOpen ? 'Collapse ' : 'Expand ') + base(p),
+          ) +
+          B(
+            'project:' + pi,
+            I('FolderGit2', 15, 'purple') +
+              '<span class="grow truncate">' +
+              esc(base(p)) +
+              '</span>' +
+              '<span class="count">' +
+              (groupSessions.length || '') +
+              '</span>',
+            'nav project grow',
             p,
-          ) + (a.length ? '<div class="tree">' + a.map(row).join('') + '</div>' : '')
+          ) +
+          '</div>' +
+          (isOpen && shown.length ? '<div class="tree">' + shown.map(row).join('') + '</div>' : '') +
+          '</div>'
         )
       })
       .join('') || B('projects', I('Pin') + 'Pin a project', 'nav')
@@ -292,7 +352,7 @@ function side() {
  <div class="profile flex">${B('settings', '<span class="avatar">' + I('User', 15) + '</span><b class="grow">Settings</b>' + I('Settings2', 17, 'sub'), 'full')}</div></aside>`
 }
 const projectPicker = () =>
-  `<select id="scope" aria-label="Project" class="ctrl">${options([['', 'All projects'], ...projects.map((p) => [p, base(p)])], scope)}</select>`
+  `<select id="scope" aria-label="Project" class="ctrl t-select">${options([['', 'All projects'], ...projects.map((p) => [p, base(p)])], scope)}</select>`
 function header() {
   const work = page === 'workspace',
     g = group(),
@@ -321,14 +381,14 @@ function library() {
       name(s) +
       '</small></span>' +
       (s.unread ? '<span class="warm flex">' + I('Inbox', 15) + s.unread + '</span>' : '') +
-      (live(s.sid)
-        ? '<span class="status flex">' + dot(s) + 'Running</span>'
+      (isRunning(s.sid)
+        ? '<span class="status flex">' + dot(s) + (providerRun(s.sid)?.status === 'waiting_approval' ? 'Needs approval' : 'Running') + '</span>'
         : '<small>' + date(s.at) + '</small>') +
       I('ChevronRight', 14, 'quiet'),
       'entry',
     )
-  const running = matches.filter((x) => live(x.sid)),
-    rest = matches.filter((x) => !live(x.sid))
+  const running = matches.filter((x) => isRunning(x.sid)),
+    rest = matches.filter((x) => !isRunning(x.sid))
   return `<div class="between"><h1>${archive ? 'Archive' : 'Sessions'}</h1><div class="flex">${projectPicker()}${scope ? icon('pin:' + projects.indexOf(scope), data.pins.includes(scope) ? 'PinOff' : 'Pin', 'Toggle pin') : ''}${icon('archiveList', archive ? 'ArrowLeft' : 'Archive', archive ? 'Sessions' : 'Archive')}</div></div>
  <div class="filters" style="margin-top:22px">${['', ...types]
       .filter((t) => !t || data.sessions.some((s) => s.source === t))
@@ -344,7 +404,7 @@ function library() {
  <div class="between sectionbar"><h3>History</h3><small>${fmt(rest.length)} sessions</small></div>${list(rest.slice(0, limit).map(row).join(''), 'No sessions in this view') + (rest.length > limit ? B('more', 'Show more', 'ctrl') : '')}`
 }
 function memoryView() {
-  let filters = `<div class="flex">${projectPicker()}${scope ? icon('wiki:' + projects.indexOf(scope), 'BookOpen', 'Export Obsidian note') : ''}<select id="tool" class="ctrl" aria-label="Tool">${options([['', 'All tools'], ...types.map((t, i) => [t, providers[i]])], tool)}</select><select id="role" class="ctrl" aria-label="Speaker">${options(
+  let filters = `<div class="flex">${projectPicker()}${scope ? icon('wiki:' + projects.indexOf(scope), 'BookOpen', 'Export Obsidian note') : ''}<select id="tool" class="ctrl t-select" aria-label="Tool">${options([['', 'All tools'], ...types.map((t, i) => [t, providers[i]])], tool)}</select><select id="role" class="ctrl t-select" aria-label="Speaker">${options(
     [
       ['', 'Everyone'],
       ['user', 'You'],
@@ -391,7 +451,7 @@ function memoryView() {
           .join('')}</div></div>`
     })
     .join('')
-  return `<div class="between"><h1>Memory</h1>${filters}</div><div class="memory-search field flex">${I('Search', 17, 'sub')}<input id="query" placeholder="Search sessions and decisions" aria-label="Search memory" value="${esc(query)}">${icon(query ? 'clear' : 'lookup', query ? 'X' : 'ArrowRight', query ? 'Clear search' : 'Search')}</div>
+  return `<div class="between"><h1>Memory</h1>${filters}</div><div class="memory-search field flex t-focus-outer">${I('Search', 17, 'sub')}<input id="query" placeholder="Search sessions and decisions" aria-label="Search memory" value="${esc(query)}">${icon(query ? 'clear' : 'lookup', query ? 'X' : 'ArrowRight', query ? 'Clear search' : 'Search')}</div>
  ${query ? '<div class="sectionbar"><h3>Matching messages</h3></div>' + list(rows, 'No close matches') : ''}<div class="sectionbar"><h3>${query ? 'Related decisions' : 'Project decisions'}</h3></div>${cards || '<div class="empty">No matching decisions</div>'}`
 }
 function analytics() {
@@ -500,7 +560,7 @@ function skillsView() {
     ]
       .map(([k, t]) => B('skillFilter:' + k, `${t} <span class="count">${counts[k]}</span>`, skillFilter === k ? 'selected' : ''))
       .join('')}</div>
- <div class="memory-search field flex">${I('Search', 17, 'sub')}<input id="skillQuery" placeholder="Filter skills by name or description" aria-label="Filter skills" value="${esc(skillQuery)}">${skillQuery ? icon('clearSkillQuery', 'X', 'Clear') : ''}</div>
+ <div class="memory-search field flex t-focus-outer">${I('Search', 17, 'sub')}<input id="skillQuery" placeholder="Filter skills by name or description" aria-label="Filter skills" value="${esc(skillQuery)}">${skillQuery ? icon('clearSkillQuery', 'X', 'Clear') : ''}</div>
  ${list(rows, 'No matching skills')}${filtered.length > 120 ? `<p class="small block">Showing first 120 of ${fmt(filtered.length)}. Refine your search to narrow down.</p>` : ''}`
 }
 function settings() {
@@ -514,13 +574,43 @@ function settings() {
   <div class="entry"><span class="grow"><b>Claude Code (stream-json)</b><small>${esc(ph.claude?.message || 'Press Check to inspect auth status.')}</small></span>${clOk ? '<span class="pill">Signed in</span>' : ph.claude?.installed ? primary('claudeLogin', 'Sign in (/login)') : '<span class="pill">Missing CLI</span>'}</div>
   <div class="entry"><span class="grow"><b>Auto-approve tools</b><small>Skip per-tool confirmation prompts in Remote Control and live sessions.</small></span>${B('toggleAutoApprove', autoApproveState ? 'On · Click to disable' : 'Off · Click to enable', 'ctrl mini')}</div>
  </div>`
-  const rcBlock = `<div class="between sectionbar"><h3>Remote Control</h3><span class="flex tight">${rc.running ? '<i class="dot"></i><small>Live · ' + fmt(rc.clients || 0) + ' connected</small>' : '<small>Off</small>'}</span></div>
+  const rcCfg = rc.config || {}
+  const tunnelBadge = rc.mode === 'tunnel' ? ` · Tunnel: ${esc(rc.tunnelState || 'starting')}${rc.tunnelReconnects ? ` (${rc.tunnelReconnects} reconnects)` : ''}` : ''
+  const rcBlock = `<div class="between sectionbar"><h3>Remote Control</h3><span class="flex tight">${rc.running ? '<i class="dot"></i><small>Live · ' + fmt(rc.clients || 0) + ' connected' + tunnelBadge + '</small>' : '<small>Off</small>'}</span></div>
  <div class="listbox decision">
-  <p class="desc">Control Claude Code, Antigravity, and Recall sessions from a browser or phone over your local network. Disabled by default; token-protected.</p>
+  <p class="desc">Control Claude Code, Antigravity, and Recall sessions from the new Next.js mobile app over LAN or Cloudflare HTTPS. Pairing stays saved across restarts; rotate token anytime to revoke.</p>
   <div class="flex sectionbar" style="flex-wrap:wrap">
-   <select id="rcMode" class="ctrl" aria-label="Remote bind mode"><option value="local" ${(rc.mode || 'local') === 'local' ? 'selected' : ''}>Localhost only (127.0.0.1)</option><option value="lan" ${rc.mode === 'lan' ? 'selected' : ''}>LAN (same Wi-Fi)</option><option value="tunnel" ${rc.mode === 'tunnel' ? 'selected' : ''}>Outside LAN (Cloudflare HTTPS)</option></select>
-   ${rc.running ? B('rcStop', I('CircleStop', 14) + 'Stop server', 'ctrl') + B('rcRotate', I('RefreshCw', 13) + 'Rotate token', 'ctrl') : primary('rcStart', I('Play', 14) + 'Start Remote Control')}
+   <select id="rcMode" class="ctrl t-select" aria-label="Remote bind mode"><option value="local" ${(rc.mode || 'local') === 'local' ? 'selected' : ''}>Localhost only (127.0.0.1)</option><option value="lan" ${rc.mode === 'lan' ? 'selected' : ''}>LAN (same Wi-Fi)</option><option value="tunnel" ${rc.mode === 'tunnel' ? 'selected' : ''}>Outside LAN (Cloudflare HTTPS)</option></select>
+   ${rc.running ? (rc.mode === 'tunnel' ? B('rcReconnect', I('RefreshCw', 13) + 'Reconnect', 'ctrl') : '') + B('rcStop', I('CircleStop', 14) + 'Stop server', 'ctrl') + B('rcRotate', I('RefreshCw', 13) + 'Rotate token', 'ctrl') : primary('rcStart', I('Play', 14) + 'Start Remote Control')}
   </div>
+  <details class="sectionbar" style="margin-top:10px">
+   <summary class="small" style="cursor:pointer;font-weight:600">Persistent Cloudflare &amp; keep-awake settings</summary>
+   <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+    <div class="flex" style="flex-wrap:wrap;gap:8px">
+     <select id="rcTunnelMode" class="ctrl t-select" aria-label="Cloudflare tunnel type"><option value="quick" ${(rcCfg.tunnelMode || 'quick') === 'quick' ? 'selected' : ''}>Quick Tunnel (zero setup, URL changes on restart)</option><option value="named" ${rcCfg.tunnelMode === 'named' ? 'selected' : ''}>Named Tunnel (permanent HTTPS URL)</option></select>
+     <select id="rcProto" class="ctrl t-select" aria-label="Cloudflare protocol"><option value="http2" ${(rcCfg.protocol || 'http2') === 'http2' ? 'selected' : ''}>HTTP/2 (firewall-friendly)</option><option value="auto" ${rcCfg.protocol === 'auto' ? 'selected' : ''}>Auto (QUIC → HTTP/2)</option><option value="quic" ${rcCfg.protocol === 'quic' ? 'selected' : ''}>QUIC</option></select>
+    </div>
+    <input id="rcNamedHost" class="ctrl" type="text" placeholder="Permanent HTTPS URL (e.g. https://recall.yourdomain.com)" value="${esc(rcCfg.namedHostname || '')}" aria-label="Named tunnel hostname" />
+    <div class="flex" style="gap:8px">
+     <input id="rcNamedTok" class="ctrl grow" type="password" placeholder="${rcCfg.hasNamedToken ? 'Token saved (hidden) — paste to replace' : 'Cloudflare Zero Trust tunnel token (optional)'}" autocomplete="off" aria-label="Cloudflare tunnel token" />
+     ${rcCfg.hasNamedToken ? B('rcClearNamedTok', 'Clear', 'ctrl mini') : ''}
+    </div>
+    <label class="checkbox" style="padding:2px 0"><input id="rcStayAwake" type="checkbox" ${rcCfg.stayAwake ? 'checked' : ''} /><span class="grow">Keep PC awake while Remote Control is live (app suspension blocker only)</span></label>
+    <label class="checkbox" style="padding:2px 0"><input id="rcAutoStart" type="checkbox" ${rcCfg.autoStart ? 'checked' : ''} /><span class="grow">Auto-start Cloudflare Remote Control when Recall launches</span></label>
+    <div class="flex" style="gap:8px">${B('rcSaveCfg', 'Save tunnel settings', 'ctrl mini')}<small class="muted">Stored locally in ~/.recall/remote-config.json (0600). Named tunnel token is passed via env var, never CLI args.</small></div>
+   </div>
+  </details>
+  ${rc.lastTunnelError ? `<small class="warm block" style="margin-top:6px">Tunnel status: ${esc(rc.lastTunnelError)}</small>` : ''}
+  ${
+    rc.running && rc.previews?.length
+      ? `<div class="sectionbar"><small class="block"><b>Active session previews</b> (loopback-only, sandboxed)</small>${rc.previews
+          .map(
+            (pv) =>
+              `<div class="info"><small>127.0.0.1:${esc(pv.port)}</small><span class="grow truncate">${esc(pv.label || pv.sid)}</span>${B('stopPreview:' + pv.sid, 'Stop', 'ctrl mini')}</div>`,
+          )
+          .join('')}</div>`
+      : ''
+  }
   ${
     rc.running
       ? `<div class="rc-pair flex" style="margin-top:14px;align-items:flex-start;gap:18px;flex-wrap:wrap">
@@ -528,19 +618,26 @@ function settings() {
   <div class="grow" style="min-width:220px">
     <div class="info"><small>URL</small><span class="grow wrap">${esc(rc.url)}</span>${B('copyRcUrl', I('Copy', 13) + 'Copy link', 'ctrl mini')}</div>
     <div class="info"><small>Token</small><span class="grow wrap" style="font-family:var(--mono)">${esc(rc.token.slice(0, 8))}••••••••••••</span>${B('copyRcToken', I('Copy', 13) + 'Copy token', 'ctrl mini')}</div>
-    <small class="block" style="margin-top:8px">${rc.mode === 'tunnel' ? 'Works anywhere (4G/5G/outside Wi-Fi) over HTTPS. Scan the QR code with your phone.' : rc.mode === 'lan' ? 'Scan with your phone camera on the same Wi-Fi to pair immediately.' : 'Currently bound to localhost only. Switch to LAN or Outside LAN (Cloudflare HTTPS) to pair your phone.'}</small>
+    <small class="block" style="margin-top:8px">${rc.mode === 'tunnel' ? (rcCfg.tunnelMode === 'named' ? 'Permanent Cloudflare HTTPS URL. Scan once with your phone and Add to Home Screen.' : 'Quick Tunnel HTTPS URL with auto-reconnect. For a permanent URL that never changes, enable Named Tunnel above.') : rc.mode === 'lan' ? 'Scan with your phone camera on the same Wi-Fi to pair immediately.' : 'Currently bound to localhost only. Switch to LAN or Outside LAN (Cloudflare HTTPS) to pair your phone.'}</small>
     <small class="block">Anyone with this QR code or token can steer active sessions. Rotate anytime to revoke.</small>
   </div>
 </div>`
       : ''
   }
  </div>`
+  const syncSt = data.status || {}
+  const syncBlock = `<div class="between sectionbar"><h3>Sync &amp; Provenance</h3><span class="pill ${syncSt.errors?.length ? 'warn' : syncSt.lastSync ? 'ok' : ''}">${esc(relSync(syncSt.lastSync))}</span></div>
+ <div class="listbox">
+  <div class="entry"><span class="grow"><b>Last completed sync</b><small>${esc(syncSt.lastSync ? date(syncSt.lastSync) : 'Not synced yet — press Sync now below.')}</small></span><small class="num">${syncSt.files != null ? fmt(syncSt.files) + ' files' : '—'}</small></div>
+  <div class="entry"><span class="grow"><b>Sources &amp; guarantees</b><small>Claude Code, Antigravity &amp; Codex read local transcripts only. ChatGPT history and saved memory are manual imports only — zero browser cookies or credentials read.</small></span><span class="pill">${syncSt.failed ? fmt(syncSt.failed) + ' failed' : 'Local-only'}</span></div>
+ </div>`
   return `<h1>Settings</h1><div class="between sectionbar"><h3>Appearance</h3><div class="switch">${B('setTheme:light', 'Light', theme === 'light' ? 'selected' : '')}${B('setTheme:dark', 'Dark', theme === 'dark' ? 'selected' : '')}</div></div>
  ${rcBlock}
  ${provBlock}
+ ${syncBlock}
  <div class="between sectionbar"><h3>Local histories</h3>${B('sources', 'Save sources', 'ctrl')}</div>${list(sources())}
- <p class="small block">Turning off a source keeps previous imports.</p>
- <div class="between sectionbar"><h3>Additional sources</h3><div class="flex"><select class="ctrl" id="kind" aria-label="Format">${options(
+ <p class="small block">Turning off a source keeps previous imports. ChatGPT history and saved memory require manual import (self-service history export is unavailable on Business/Enterprise/Healthcare workspaces; Recall never reads browser cookies or credentials).</p>
+ <div class="between sectionbar"><h3>Additional sources</h3><div class="flex"><select class="ctrl t-select" id="kind" aria-label="Format">${options(
     types.filter((t) => t !== 'recall').map((t) => [t, providers[types.indexOf(t)]]),
     'manual',
   )}</select>${B('import', 'Add file', 'ctrl') + B('folder', 'Add folder', 'ctrl')}</div></div>

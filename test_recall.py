@@ -153,6 +153,48 @@ class RecallTests(unittest.TestCase):
         self.assertEqual(len(listing['tools']),4)
         self.assertIn('PostgreSQL',answer['content'][0]['text'])
 
+    def test_chatgpt_folder_zip_discovery(self):
+        folder = self.root/'cg_exports'
+        folder.mkdir()
+        good_zip = folder/'chatgpt-export.zip'
+        with zipfile.ZipFile(good_zip,'w') as z:
+            z.write(self.root/'conversations-001.json','conversations.json')
+        other_zip = folder/'unrelated.zip'
+        with zipfile.ZipFile(other_zip,'w') as z:
+            z.writestr('notes.txt','hello')
+        conv_json = folder/'conversations-001.json'
+        conv_json.write_bytes((self.root/'conversations-001.json').read_bytes())
+        found = sorted(p.name for p in adapters.files('chatgpt',folder))
+        self.assertEqual(found,['chatgpt-export.zip','conversations-001.json'])
+
+    def test_chatgpt_saved_memories_manual_import(self):
+        import workspace as ws
+        self.db.executescript(ws.DDL)
+        raw = '- Prefers concise answers\n* Uses Windows PowerShell 5.1\napi_key="topsecretvalue"\n'
+        res = ws.import_chatgpt_memories(self.db,raw)
+        self.assertEqual(res['count'],3)
+        self.assertEqual(res['title'],'ChatGPT Saved Memories (Manual Import)')
+        hits = memory.search(self.db,'PowerShell',source='chatgpt')
+        self.assertEqual(len(hits),1)
+        self.assertIn('Windows PowerShell',hits[0]['body'])
+        redacted = memory.search(self.db,'api_key',source='chatgpt')[0]['body']
+        self.assertIn('[redacted]',redacted)
+        self.assertNotIn('topsecretvalue',redacted)
+        # Re-importing the same memory preserves confirmations and avoids duplicates.
+        memory.confirm(self.db,'shell.pref','PowerShell 5.1',hits[0]['id'])
+        res2 = ws.import_chatgpt_memories(self.db,json.dumps([
+            {'content':'Uses Windows PowerShell 5.1'},
+            {'content':'Uses Windows PowerShell 5.1'},
+            'Writes TypeScript strictly',
+        ]))
+        self.assertEqual(res2['count'],2)
+        self.assertEqual(memory.history(self.db,'shell.pref')[0]['value'],'PowerShell 5.1')
+        # Blank or oversized input fails cleanly.
+        with self.assertRaises(ValueError):
+            ws.import_chatgpt_memories(self.db,'   ')
+        with self.assertRaises(ValueError):
+            adapters.parse_chatgpt_memories('x' * (128 * 1024 + 1))
+
 
 if __name__=='__main__':
     unittest.main()

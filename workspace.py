@@ -70,7 +70,7 @@ def detect():
         found=any((root/path).is_file() for root in locations for path in paths[source])
         if os.name=='nt' and source=='chatgpt':
             packages=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'AppData/Local')))/'Packages'
-            found=found or any(packages.glob('OpenAI.ChatGPT*'))
+            found=found or any(packages.glob('OpenAI.ChatGPT*')) or any(packages.glob('OpenAI.Codex*'))
         result[source]={'app':bool(exe or found),'cli':exe,'logs':0}
     for src,root in adapters.roots():
         if root.is_dir():
@@ -355,6 +355,45 @@ def detail(db,sid,offset=0):
     chosen=db.execute('SELECT skill FROM session_skills WHERE sid=?',(sid,)).fetchone()
     sent=db.execute('SELECT id,target,at,seen FROM mail WHERE sender=? ORDER BY id DESC LIMIT 5',(sid,))
     return dict(row,chosen=chosen[0] if chosen else '',sent=[dict(x) for x in sent],skills=json.loads(row['skills'] or '[]'),messages=msgs[::-1],mail=inbox(db,sid))
+
+
+def import_chatgpt_memories(db,text,label='ChatGPT Saved Memories (Manual Import)'):
+    """Store manually pasted or file-loaded ChatGPT saved memories as a dedicated local record."""
+    _ensure_detail_cols(db)
+    entries=adapters.parse_chatgpt_memories(text)
+    sid=memory.digest('chatgpt-memory','manual-saved-memories')
+    now=adapters.stamp(datetime.now(timezone.utc).isoformat())
+    title=(adapters.clean(label) or 'ChatGPT Saved Memories (Manual Import)')[:115]
+    origin='manual://chatgpt-saved-memory'
+    vectors=db.execute("SELECT 1 FROM sqlite_master WHERE name='vectors_v1'").fetchone()
+    if vectors:
+        db.execute('CREATE TEMP TABLE IF NOT EXISTS saved_vectors AS SELECT * FROM vectors_v1 LIMIT 0')
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        db.execute('DELETE FROM skipped WHERE sid=?',(sid,))
+        facts=db.execute('SELECT c.* FROM confirmed c JOIN turns t ON t.id=c.evidence WHERE t.sid=?',(sid,)).fetchall()
+        if vectors:
+            db.execute('DELETE FROM saved_vectors')
+            db.execute('INSERT INTO saved_vectors SELECT v.* FROM turns t JOIN vectors_v1 v ON v.tid=t.id WHERE t.sid=?',(sid,))
+        db.execute('DELETE FROM sessions WHERE sid=?',(sid,))
+        db.execute('INSERT INTO sessions VALUES(?,?,?,?)',(sid,'chatgpt',title,origin))
+        ids=set()
+        for seq,body in enumerate(entries):
+            # Omit timestamp from tid so re-importing unchanged memories preserves confirmations.
+            tid=memory.digest(sid,'memory',body)
+            if tid in ids:
+                continue
+            ids.add(tid)
+            db.execute('INSERT INTO turns(id,sid,seq,role,at,body) VALUES(?,?,?,?,?,?)',(tid,sid,seq,'user',now,body))
+        db.executemany('INSERT INTO confirmed VALUES(?,?,?,?,?)',[tuple(f) for f in facts if f['evidence'] in ids])
+        if vectors:
+            db.execute('INSERT INTO vectors_v1 SELECT v.* FROM saved_vectors v JOIN turns t ON t.id=v.tid')
+            db.execute('DELETE FROM saved_vectors')
+        db.execute('''INSERT INTO details(sid,native,folder,project,label,skills,tokens_in,tokens_out,model,custom,pinned_session,is_subagent)
+         VALUES(?,?,?,?,?,?,?,?,?,1,0,0) ON CONFLICT(sid) DO UPDATE SET
+         label=excluded.label, project=excluded.project, model=excluded.model, custom=1''',
+         (sid,'','','ChatGPT Saved Memory',title,json.dumps([]),None,None,'manual-memory'))
+    return {'sid':sid,'count':len(ids),'title':title}
 
 
 def transfer(db,sender,target,body):

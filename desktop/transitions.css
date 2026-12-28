@@ -1,8 +1,40 @@
-/* transitions.dev — Shared motion tokens & MIT transition recipes for Recall
+/* transitions.dev — Shared motion tokens & transition recipes for Recall
    Source: https://transitions.dev/library.html (single source of truth for
-   both Recall Desktop and Mobile Remote Control). */
+   both Recall Desktop and Mobile Remote Control). Governed by the
+   Transitions.dev License (free for personal/commercial use in apps; no
+   standalone library repackaging), not MIT. */
 
 :root {
+  /* ── Shared Recall Design System tokens (Light default, Dark override) ─ */
+  --ds-canvas: #f4f4f6;
+  --ds-side: #f9f9fb;
+  --ds-surface: #ffffff;
+  --ds-surface-glass: rgba(255, 255, 255, 0.88);
+  --ds-well: #f1f1f5;
+  --ds-line: #e0e0e7;
+  --ds-line-soft: #ebebf0;
+  --ds-main: #18181d;
+  --ds-mute: #525260;
+  --ds-faint: #636370;
+  --ds-accent: #5e4ae3;
+  --ds-accent-hover: #4e3bc9;
+  --ds-accent-soft: #efecfc;
+  --ds-accent-border: #d8d0fb;
+  --ds-accent-ink: #ffffff;
+  --ds-green: #146c43;
+  --ds-green-soft: #e6f6ee;
+  --ds-amber: #8f570a;
+  --ds-amber-soft: #fef4e2;
+  --ds-red: #b42318;
+  --ds-red-soft: #feeceb;
+  --ds-radius-sm: 7px;
+  --ds-radius-md: 10px;
+  --ds-radius-lg: 14px;
+  --ds-shadow-xs: 0 1px 2px rgba(15, 15, 25, 0.05);
+  --ds-shadow-sm: 0 2px 8px rgba(15, 15, 25, 0.07);
+  --ds-shadow-lg: 0 16px 48px rgba(15, 15, 25, 0.16);
+  --ds-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23525260' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
   /* ── Primitive scale (transitions-dev _root.css) ─────────────────────── */
   --duration-stagger: 40ms;
   --duration-micro: 80ms;
@@ -194,6 +226,32 @@
 }
 
 [data-theme='dark'] {
+  --ds-canvas: #101013;
+  --ds-side: #141418;
+  --ds-surface: #18181d;
+  --ds-surface-glass: rgba(24, 24, 29, 0.86);
+  --ds-well: #212128;
+  --ds-line: #2f2f38;
+  --ds-line-soft: #24242c;
+  --ds-main: #f2f2f5;
+  --ds-mute: #ababb8;
+  --ds-faint: #9393a3;
+  --ds-accent: #b4a5ff;
+  --ds-accent-hover: #c5b8ff;
+  --ds-accent-soft: #26203b;
+  --ds-accent-border: #4a3d72;
+  --ds-accent-ink: #17122b;
+  --ds-green: #6bd5a4;
+  --ds-green-soft: #152b22;
+  --ds-amber: #f0bf75;
+  --ds-amber-soft: #2f2516;
+  --ds-red: #f57c73;
+  --ds-red-soft: #311a1a;
+  --ds-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --ds-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --ds-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --ds-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23ababb8' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
   --tabs-text-muted: rgba(240, 240, 243, 0.65);
   --tabs-text-active: #f4f4f7;
   --tabs-bar-bg: #17171b;
@@ -530,6 +588,95 @@
     height var(--resize-dur) var(--resize-ease);
 }
 
+/* ── Modern accessible dropdown (<select>) ───────────────────────────── */
+.t-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 32px !important;
+  background-image: var(--ds-chevron);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px 14px;
+  cursor: pointer;
+  border-radius: var(--ds-radius-md);
+  transition:
+    border-color var(--duration-quick) ease,
+    background-color var(--duration-quick) ease,
+    box-shadow var(--duration-quick) ease;
+}
+.t-select:hover {
+  border-color: var(--ds-accent-border);
+}
+.t-select:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: 1px;
+}
+
+/* ── Plain ring spinner (transitions.dev free spinner recipe) ────────── */
+@keyframes t-spin {
+  to { transform: rotate(360deg); }
+}
+.t-spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  display: inline-block;
+  flex: none;
+  opacity: 0.78;
+  animation: t-spin 0.75s linear infinite;
+}
+
+/* ── Collapsible disclosure (grid-rows accordion) ────────────────────── */
+.t-disclosure-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--duration-fast) var(--ease-smooth-out);
+}
+.t-disclosure-panel > div {
+  overflow: hidden;
+}
+.t-disclosure-panel.is-open {
+  grid-template-rows: 1fr;
+}
+
+/* ── Connection recovery banner ──────────────────────────────────────── */
+.t-conn-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  font-weight: 560;
+  background: var(--ds-amber-soft);
+  color: var(--ds-amber);
+  border-bottom: 1px solid rgba(143, 87, 10, 0.22);
+  flex: none;
+  animation: t-row-in var(--rows-enter) var(--rows-ease) both;
+}
+.t-conn-banner.is-err {
+  background: var(--ds-red-soft);
+  color: var(--ds-red);
+  border-bottom-color: rgba(180, 35, 24, 0.24);
+}
+.t-conn-banner[hidden] {
+  display: none;
+}
+
+/* ── Outer-only focus container (no inner textarea double-box) ───────── */
+.t-focus-outer:focus-within {
+  border-color: var(--ds-accent) !important;
+  box-shadow: 0 0 0 3px var(--ds-accent-soft) !important;
+}
+.t-focus-outer textarea:focus,
+.t-focus-outer textarea:focus-visible,
+.t-focus-outer input:focus,
+.t-focus-outer input:focus-visible {
+  outline: none !important;
+}
+
 /* ── Reduced motion guard (all recipes) ──────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   :root {
@@ -544,7 +691,9 @@
   .t-tab,
   .t-modal,
   .t-toast,
-  .t-resize {
+  .t-resize,
+  .t-select,
+  .t-disclosure-panel {
     transition: none !important;
   }
   .t-panel-enter,
@@ -556,7 +705,9 @@
   .t-badge-pop,
   .t-skel-pulse > *,
   .t-input.is-shaking,
-  .t-think-text::before {
+  .t-think-text::before,
+  .t-spinner,
+  .t-conn-banner {
     animation: none !important;
   }
   .t-think-text::before {

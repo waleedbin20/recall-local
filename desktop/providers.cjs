@@ -20,8 +20,73 @@ function savePrefs(p) {
   } catch {}
 }
 
+const crypto = require('node:crypto')
 const MAX_EVENTS = 400
 const MAX_DELTA_CHARS = 80_000
+const MAX_MEDIA_ITEM_BYTES = 10 * 1024 * 1024
+const MAX_RUN_MEDIA_BYTES = 32 * 1024 * 1024
+const MAX_RUN_MEDIA_ITEMS = 32
+const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+
+function sniffImageMime(buf) {
+  if (!buf || buf.length < 12) return ''
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 && buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a) return 'image/png'
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg'
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return 'image/gif'
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp'
+  return ''
+}
+
+function sniffImageSize(buf, mime) {
+  if (!buf) return null
+  const valid = (w, h) => (Number.isInteger(w) && Number.isInteger(h) && w > 0 && h > 0 && w <= 65535 && h <= 65535 ? { width: w, height: h } : null)
+  if (mime === 'image/png' && buf.length >= 24 && buf.subarray(12, 16).toString('ascii') === 'IHDR') {
+    return valid(buf.readUInt32BE(16), buf.readUInt32BE(20))
+  }
+  if (mime === 'image/gif' && buf.length >= 10) {
+    return valid(buf.readUInt16LE(6), buf.readUInt16LE(8))
+  }
+  if (mime === 'image/jpeg') {
+    let off = 2
+    while (off + 4 < buf.length) {
+      if (buf[off] !== 0xff) return null
+      while (off < buf.length && buf[off] === 0xff) off++
+      if (off >= buf.length) return null
+      const marker = buf[off++]
+      if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) continue
+      if (off + 2 > buf.length) return null
+      const segLen = buf.readUInt16BE(off)
+      if (segLen < 2 || off + segLen > buf.length) return null
+      const isSof = (marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7) || (marker >= 0xc9 && marker <= 0xcb) || (marker >= 0xcd && marker <= 0xcf)
+      if (isSof && segLen >= 7 && off + 7 <= buf.length) {
+        return valid(buf.readUInt16BE(off + 5), buf.readUInt16BE(off + 3))
+      }
+      off += segLen
+    }
+    return null
+  }
+  if (mime === 'image/webp' && buf.length >= 30) {
+    const chunk = buf.subarray(12, 16).toString('ascii')
+    if (chunk === 'VP8X' && buf.length >= 30) {
+      return valid(buf.readUIntLE(24, 3) + 1, buf.readUIntLE(27, 3) + 1)
+    }
+    if (chunk === 'VP8L' && buf.length >= 25 && buf[20] === 0x2f) {
+      const b0 = buf[21], b1 = buf[22], b2 = buf[23], b3 = buf[24]
+      return valid(1 + (((b1 & 0x3f) << 8) | b0), 1 + (((b3 & 0x0f) << 10) | (b2 << 2) | ((b1 & 0xc0) >> 6)))
+    }
+    if (chunk === 'VP8 ' && buf.length >= 30 && buf[23] === 0x9d && buf[24] === 0x01 && buf[25] === 0x2a) {
+      return valid(buf.readUInt16LE(26) & 0x3fff, buf.readUInt16LE(28) & 0x3fff)
+    }
+  }
+  return null
+}
+
+function fmtBytes(n) {
+  if (!Number.isFinite(n) || n <= 0) return '0 B'
+  if (n < 1024) return n + ' B'
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB'
+  return (n / (1024 * 1024)).toFixed(1) + ' MB'
+}
 
 function detectAppDataDir(origin) {
   const s = String(origin || '').toLowerCase()
@@ -104,7 +169,23 @@ function probeClaudeAuth(claudeExe) {
   })
 }
 
-function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
+function spawnCli(cli, argv, opts) {
+  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(cli)) {
+    if (/[&|<>^%!"\r\n]/.test(cli)) throw Error('Unsupported CLI installation path.')
+    const quoted = [cli, ...argv]
+      .map((arg) => {
+        const s = String(arg)
+        if (/[\r\n]/.test(s)) throw Error('Unsupported CLI argument.')
+        return /[\s"&|<>^%]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+      })
+      .join(' ')
+    const cmdExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe')
+    return spawn(cmdExe, ['/d', '/s', '/c', '"' + quoted + '"'], { ...opts, windowsVerbatimArguments: true })
+  }
+  return spawn(cli, argv, opts)
+}
+
+function createProviderManager({ getTools, onEvent, onSyncNeeded, onExit }) {
   // sid -> session runtime state
   const runs = new Map()
   // global monotonic event sequence for SSE reconnects
@@ -118,32 +199,38 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
   }
 
   function pushEvent(run, kind, data = {}) {
+    const { kind: payloadKind, ...restData } = data
     const ev = {
+      ...restData,
+      ...(payloadKind !== undefined ? { toolKind: payloadKind } : {}),
       seq: ++globalSeq,
       ts: new Date().toISOString(),
       sid: run.sid,
       source: run.source,
       kind,
-      ...data,
     }
     if (kind === 'assistant_delta' && data.text) {
       run.draftText = ((run.draftText || '') + data.text).slice(-MAX_DELTA_CHARS)
-      // Coalesce consecutive deltas with the same messageId so event log stays crisp
-      const last = run.events[run.events.length - 1]
-      if (last && last.kind === 'assistant_delta' && last.messageId === data.messageId) {
-        last.text = (last.text + data.text).slice(-MAX_DELTA_CHARS)
-        last.ts = ev.ts
-        last.seq = ev.seq
+      // Coalesce deltas with the same messageId even if tool_update/usage arrives between chunks.
+      const match = data.messageId
+        ? [...run.events].reverse().find((e) => e.kind === 'assistant_delta' && e.messageId === data.messageId)
+        : run.events[run.events.length - 1]
+      if (match && match.kind === 'assistant_delta' && (!data.messageId || match.messageId === data.messageId)) {
+        match.text = (match.text + data.text).slice(-MAX_DELTA_CHARS)
+        match.ts = ev.ts
+        match.seq = ev.seq
         onEvent(ev)
         return ev
       }
     }
     if (kind === 'thought_delta' && data.text) {
-      const last = run.events[run.events.length - 1]
-      if (last && last.kind === 'thought_delta' && last.messageId === data.messageId) {
-        last.text = (last.text + data.text).slice(-16000)
-        last.ts = ev.ts
-        last.seq = ev.seq
+      const match = data.messageId
+        ? [...run.events].reverse().find((e) => e.kind === 'thought_delta' && e.messageId === data.messageId)
+        : run.events[run.events.length - 1]
+      if (match && match.kind === 'thought_delta' && (!data.messageId || match.messageId === data.messageId)) {
+        match.text = (match.text + data.text).slice(-16000)
+        match.ts = ev.ts
+        match.seq = ev.seq
         onEvent(ev)
         return ev
       }
@@ -158,6 +245,148 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
     run.status = status
     run.statusDetail = detail
     pushEvent(run, 'status', { status, detail })
+  }
+
+  function storeMedia(run, { mimeType, base64, alt = '', label = '' }) {
+    const declared = String(mimeType || '').toLowerCase().split(';')[0].trim()
+    if (!ALLOWED_IMAGE_MIMES.has(declared)) {
+      return { ok: false, reason: declared === 'image/svg+xml' ? 'SVG images are blocked inline for security.' : `Unsupported image type (${declared || 'unknown'}).`, mimeType: declared }
+    }
+    const cleanB64 = String(base64 || '').replace(/\s+/g, '')
+    if (!cleanB64 || cleanB64.length > Math.ceil(MAX_MEDIA_ITEM_BYTES * 4 / 3) + 16 || !/^[A-Za-z0-9+/=]+$/.test(cleanB64)) {
+      return { ok: false, reason: 'Invalid or oversized image payload.', mimeType: declared }
+    }
+    let buf
+    try {
+      buf = Buffer.from(cleanB64, 'base64')
+    } catch {
+      return { ok: false, reason: 'Could not decode image data.', mimeType: declared }
+    }
+    if (!buf.length || buf.length > MAX_MEDIA_ITEM_BYTES) {
+      return { ok: false, reason: `Image exceeds ${fmtBytes(MAX_MEDIA_ITEM_BYTES)} limit.`, mimeType: declared, bytes: buf.length }
+    }
+    const sniffed = sniffImageMime(buf)
+    if (!sniffed || sniffed !== declared) {
+      return { ok: false, reason: 'Image bytes do not match declared MIME type.', mimeType: declared, bytes: buf.length }
+    }
+    const dims = sniffImageSize(buf, sniffed)
+    if (!run.media) run.media = new Map()
+    const mediaId = crypto.randomBytes(12).toString('base64url')
+    run.media.set(mediaId, { mediaId, mimeType: sniffed, buffer: buf, bytes: buf.length, width: dims?.width, height: dims?.height, alt: String(alt || '').slice(0, 200), label: String(label || '').slice(0, 120), ts: new Date().toISOString() })
+    let totalBytes = 0
+    for (const item of run.media.values()) totalBytes += item.bytes
+    while (run.media.size > MAX_RUN_MEDIA_ITEMS || totalBytes > MAX_RUN_MEDIA_BYTES) {
+      const oldestKey = run.media.keys().next().value
+      if (!oldestKey) break
+      const old = run.media.get(oldestKey)
+      run.media.delete(oldestKey)
+      totalBytes -= old?.bytes || 0
+    }
+    return {
+      ok: true,
+      mediaId,
+      mimeType: sniffed,
+      bytes: buf.length,
+      ...(dims ? { width: dims.width, height: dims.height } : {}),
+      alt: String(alt || '').slice(0, 200),
+      label: String(label || '').slice(0, 120),
+      url: `/api/media/${encodeURIComponent(run.sid)}/${encodeURIComponent(mediaId)}`,
+    }
+  }
+
+  function emitContentParts(run, content, baseMsgId = 'msg', { isThought = false, isFullMessage = false } = {}) {
+    const parts = Array.isArray(content) ? content : (content ? [content] : [])
+    let seg = run.mediaBreakSeq || 0
+    for (const part of parts) {
+      if (typeof part === 'string') {
+        if (!part) continue
+        const mid = seg ? `${baseMsgId}#${seg}` : baseMsgId
+        pushEvent(run, isThought ? 'thought_delta' : (isFullMessage ? 'assistant' : 'assistant_delta'), { text: part, messageId: mid })
+        continue
+      }
+      if (!part || typeof part !== 'object') continue
+      if (part.type === 'text' && typeof part.text === 'string' && part.text) {
+        const mid = seg ? `${baseMsgId}#${seg}` : baseMsgId
+        pushEvent(run, isThought ? 'thought_delta' : (isFullMessage ? 'assistant' : 'assistant_delta'), { text: part.text, messageId: mid })
+      } else if (part.type === 'image') {
+        // Advance segment counter so text emitted after an image stays ordered below it!
+        seg = ++run.mediaBreakSeq
+        const src = part.source && typeof part.source === 'object' ? part.source : null
+        const b64 = src?.type === 'base64' ? src.data : part.data
+        const mime = src?.media_type || part.mimeType || part.media_type || ''
+        if (!b64 && (part.uri || src?.url)) {
+          pushEvent(run, 'media_unsupported', {
+            blockType: 'image',
+            mimeType: String(mime || 'external'),
+            name: String(part.name || part.alt || 'External image reference').slice(0, 120),
+            reason: 'External image URLs are not fetched automatically.',
+          })
+          continue
+        }
+        const stored = storeMedia(run, { mimeType: mime, base64: b64, alt: part.alt || part.name || 'Generated image', label: part.label || part.name || '' })
+        if (stored.ok) {
+          pushEvent(run, 'media', {
+            mediaId: stored.mediaId,
+            mimeType: stored.mimeType,
+            bytes: stored.bytes,
+            ...(stored.width && stored.height ? { width: stored.width, height: stored.height } : {}),
+            alt: stored.alt,
+            label: stored.label,
+            url: stored.url,
+          })
+        } else {
+          pushEvent(run, 'media_unsupported', {
+            blockType: 'image',
+            mimeType: stored.mimeType || 'image',
+            bytes: stored.bytes || 0,
+            name: String(part.alt || part.name || 'Image attachment').slice(0, 120),
+            reason: stored.reason,
+          })
+        }
+      } else if (part.type === 'audio' || part.type === 'resource' || part.type === 'resource_link') {
+        seg = ++run.mediaBreakSeq
+        const mime = part.mimeType || part.resource?.mimeType || ''
+        const nm = part.name || part.title || part.uri || part.resource?.uri || part.type
+        const approxBytes = part.data ? Math.floor(String(part.data).length * 3 / 4) : 0
+        pushEvent(run, 'media_unsupported', {
+          blockType: part.type,
+          mimeType: String(mime || part.type).slice(0, 80),
+          bytes: approxBytes,
+          name: String(nm).slice(0, 120),
+          reason: part.type === 'audio'
+            ? 'Audio output is not played inline yet.'
+            : 'Resource references are not opened or fetched automatically.',
+        })
+      } else if (part.type && part.type !== 'thinking' && part.type !== 'tool_use' && part.type !== 'tool_result') {
+        seg = ++run.mediaBreakSeq
+        pushEvent(run, 'media_unsupported', {
+          blockType: String(part.type).slice(0, 40),
+          mimeType: '',
+          name: String(part.name || part.title || part.type).slice(0, 120),
+          reason: 'Content type is not supported inline.',
+        })
+      }
+    }
+  }
+
+  function getMedia(sid, mediaId) {
+    const run = runs.get(sid)
+    if (!run || !run.media || typeof mediaId !== 'string') return null
+    const item = run.media.get(mediaId)
+    if (!item) return null
+    return { mimeType: item.mimeType, buffer: item.buffer, bytes: item.bytes, alt: item.alt, label: item.label }
+  }
+
+  function getMediaDataUrl(sid, mediaId) {
+    const item = getMedia(sid, mediaId)
+    if (!item) return null
+    return {
+      mimeType: item.mimeType,
+      bytes: item.bytes,
+      alt: item.alt,
+      label: item.label,
+      dataUrl: `data:${item.mimeType};base64,${item.buffer.toString('base64')}`,
+    }
   }
 
   function serializeRun(run) {
@@ -258,13 +487,24 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
     run.mode = 'acp'
     let rpcId = 0
     const pending = new Map()
-    const child = spawn(cli, ['acp', '--stdio', '--app-data-dir', appDataDir], {
-      cwd: run.cwd,
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, PYTHONUTF8: '1' },
-    })
+    let child
+    try {
+      child = spawnCli(cli, ['acp', '--stdio', '--app-data-dir', appDataDir], {
+        cwd: run.cwd,
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: { ...process.env, PYTHONUTF8: '1' },
+      })
+    } catch (err) {
+      const msg = err.message || String(err)
+      setStatus(run, 'error', msg)
+      pushEvent(run, 'error', { message: msg })
+      run.readyPromise = Promise.reject(err)
+      run.readyPromise.catch(() => {})
+      return
+    }
     run.child = child
+    run.startedAtMs = Date.now()
 
     const sendRpc = (method, params) =>
       new Promise((resolve, reject) => {
@@ -305,11 +545,13 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
       failAll(err.message)
       setStatus(run, 'error', err.message)
       pushEvent(run, 'error', { message: err.message })
+      onExit?.(run.sid)
     })
 
     child.on('exit', (code) => {
       failAll('Antigravity session stopped.')
       if (run.status !== 'error') setStatus(run, 'stopped', code === 0 ? '' : `Exited (${code})`)
+      onExit?.(run.sid)
       onSyncNeeded?.()
     })
 
@@ -378,11 +620,9 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
         const upd = (msg.params || {}).update || {}
         const kind = upd.sessionUpdate
         if (kind === 'agent_message_chunk') {
-          const text = extractTextFromContent(upd.content)
-          if (text) pushEvent(run, 'assistant_delta', { text, messageId: upd.messageId || 'msg' })
+          emitContentParts(run, upd.content, upd.messageId || 'msg', { isThought: false })
         } else if (kind === 'agent_thought_chunk') {
-          const text = extractTextFromContent(upd.content)
-          if (text) pushEvent(run, 'thought_delta', { text, messageId: upd.messageId || 'thought' })
+          emitContentParts(run, upd.content, upd.messageId || 'thought', { isThought: true })
         } else if (kind === 'tool_call') {
           const title = upd.title || upd.name || 'Tool call'
           if (run.activeTurn) setStatus(run, 'running', `Running ${title}…`)
@@ -390,16 +630,20 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
             toolCallId: upd.toolCallId || '',
             title,
             status: upd.status || 'pending',
-            kind: upd.kind || 'other',
+            toolKind: upd.kind || 'other',
             detail: summarizeToolArgs(upd.rawInput || upd.locations || ''),
           })
         } else if (kind === 'tool_call_update') {
+          const detailText = summarizeToolArgs(upd.rawOutput || upd.content || '')
           pushEvent(run, 'tool_update', {
             toolCallId: upd.toolCallId || '',
             title: upd.title || '',
             status: upd.status || 'completed',
-            detail: summarizeToolArgs(upd.rawOutput || upd.content || ''),
+            detail: detailText,
           })
+          if (Array.isArray(upd.content)) {
+            emitContentParts(run, upd.content.filter((b) => b && b.type && b.type !== 'text'), upd.toolCallId || 'tool-media')
+          }
         } else if (kind === 'usage_update') {
           run.usage = { used: upd.used || 0, size: upd.size || 0 }
           pushEvent(run, 'usage', run.usage)
@@ -511,13 +755,24 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
     if (autoApprove) {
       argv.push('--permission-mode', 'bypassPermissions')
     }
-    const child = spawn(cli, argv, {
-      cwd: run.cwd,
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, PYTHONUTF8: '1' },
-    })
+    let child
+    try {
+      child = spawnCli(cli, argv, {
+        cwd: run.cwd,
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: { ...process.env, PYTHONUTF8: '1' },
+      })
+    } catch (err) {
+      const msg = err.message || String(err)
+      setStatus(run, 'error', msg)
+      pushEvent(run, 'error', { message: msg })
+      run.readyPromise = Promise.reject(err)
+      run.readyPromise.catch(() => {})
+      return
+    }
     run.child = child
+    run.startedAtMs = Date.now()
     let turnResolve = null
     let turnReject = null
     let settled = false
@@ -540,6 +795,7 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
       finishTurn(err)
       setStatus(run, 'error', err.message)
       pushEvent(run, 'error', { message: err.message })
+      onExit?.(run.sid)
     })
 
     child.on('exit', (code) => {
@@ -548,6 +804,7 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
         finishTurn(Error(run.lastStderr || `Claude exited (${code})`))
       }
       if (run.status !== 'error') setStatus(run, 'stopped', code === 0 ? '' : `Exited (${code})`)
+      onExit?.(run.sid)
       onSyncNeeded?.()
     })
 
@@ -582,14 +839,16 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
             if (isApiErr) {
               pushEvent(run, 'error', { message: block.text, code: o.error || 'api_error' })
             } else {
-              pushEvent(run, 'assistant', { text: block.text, messageId: o.uuid || '' })
+              emitContentParts(run, [block], o.uuid || 'claude', { isFullMessage: true })
             }
+          } else if (block.type === 'image' || block.type === 'audio' || block.type === 'resource' || block.type === 'resource_link') {
+            emitContentParts(run, [block], o.uuid || 'claude', { isFullMessage: true })
           } else if (block.type === 'tool_use') {
             pushEvent(run, 'tool_call', {
               toolCallId: block.id || '',
               title: block.name || 'Tool',
               status: 'running',
-              kind: 'tool',
+              toolKind: 'tool',
               detail: summarizeToolArgs(block.input),
             })
           }
@@ -598,11 +857,15 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
         const content = (o.message || {}).content || []
         for (const block of Array.isArray(content) ? content : []) {
           if (block.type === 'tool_result') {
+            const detailText = summarizeToolArgs(block.content)
             pushEvent(run, 'tool_update', {
               toolCallId: block.tool_use_id || '',
               status: block.is_error ? 'failed' : 'completed',
-              detail: summarizeToolArgs(block.content),
+              detail: detailText,
             })
+            if (Array.isArray(block.content)) {
+              emitContentParts(run, block.content.filter((b) => b && b.type && b.type !== 'text'), block.tool_use_id || 'tr-media')
+            }
           }
         }
       } else if (o.type === 'result') {
@@ -691,10 +954,13 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
       draftText: '',
       lastStderr: '',
       activeTurn: false,
+      mediaBreakSeq: 0,
+      media: new Map(),
       queue: [],
       pendingApprovals: new Map(),
       events: [],
       child: null,
+      startedAtMs: null,
       readyPromise: Promise.resolve(),
       sendTurn: async () => {},
       respondApproval: () => false,
@@ -765,7 +1031,16 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
     if (!run) return { ok: true }
     run.stop()
     setStatus(run, 'stopped', 'Stopped by user')
+    onExit?.(sid)
     return { ok: true }
+  }
+
+  function getRootPid(sid) {
+    const run = runs.get(sid)
+    if (!run || !run.child || !run.child.pid) return null
+    if (run.child.killed || run.child.exitCode !== null) return null
+    if (run.status === 'stopped' || run.status === 'error') return null
+    return { pid: run.child.pid, startedAtMs: run.startedAtMs || null }
   }
 
   function getAutoApprove() {
@@ -807,6 +1082,9 @@ function createProviderManager({ getTools, onEvent, onSyncNeeded }) {
     stopAll,
     listActive,
     getSnapshot,
+    getMedia,
+    getMediaDataUrl,
+    getRootPid,
     getPendingApprovals,
     probeHealth,
     getAutoApprove,

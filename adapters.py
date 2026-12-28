@@ -174,6 +174,60 @@ def roots():
     yield 'codex', Path(os.getenv('CODEX_HOME', home/'.codex'))/'sessions'
 
 
+def parse_chatgpt_memories(text):
+    """Parse manually copied ChatGPT saved memories (plain text, bullets, or JSON list)."""
+    if not isinstance(text, str):
+        raise ValueError('Paste or load UTF-8 memory text.')
+    raw = text.strip()
+    if not raw:
+        raise ValueError('Paste at least one saved memory first.')
+    if len(raw.encode('utf-8')) > 128 * 1024:
+        raise ValueError('Saved memory import exceeds 128 KiB.')
+    items = []
+    if raw[0] in ('[', '{'):
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            parsed = None
+        if isinstance(parsed, dict):
+            parsed = parsed.get('memories') or parsed.get('items') or []
+        if isinstance(parsed, list):
+            for entry in parsed:
+                if isinstance(entry, str):
+                    items.append(entry)
+                elif isinstance(entry, dict):
+                    val = entry.get('content') or entry.get('text') or entry.get('memory') or ''
+                    if isinstance(val, str):
+                        items.append(val)
+    if not items:
+        for line in raw.splitlines():
+            s = re.sub(r'^\s*(?:[-*•]+|\d+[.)])\s+', '', line).strip()
+            if s:
+                items.append(s)
+    cleaned = []
+    seen = set()
+    for item in items:
+        c = clean(item)
+        if c and c not in seen:
+            seen.add(c)
+            cleaned.append(c)
+        if len(cleaned) >= 500:
+            break
+    if not cleaned:
+        raise ValueError('No readable saved memories found.')
+    return cleaned
+
+
+def _is_chatgpt_zip(path):
+    try:
+        if not zipfile.is_zipfile(path):
+            return False
+        with zipfile.ZipFile(path) as z:
+            return any(EXPORT.fullmatch(Path(info.filename).name) for info in z.infolist())
+    except (OSError, zipfile.BadZipFile):
+        return False
+
+
 def files(source, path):
     path = path.expanduser()
     if path.is_file():
@@ -188,7 +242,13 @@ def files(source, path):
                     yield d/name
                     break
     elif source == 'chatgpt':
-        yield from (p for p in path.glob('*.json') if EXPORT.fullmatch(p.name) and not p.is_symlink())
+        for p in sorted(path.iterdir()):
+            if not p.is_file() or p.is_symlink():
+                continue
+            if p.suffix.lower() == '.json' and EXPORT.fullmatch(p.name):
+                yield p
+            elif p.suffix.lower() == '.zip' and _is_chatgpt_zip(p):
+                yield p
     else:
         glob = 'rollout-*.jsonl' if source == 'codex' else '*.jsonl'
         for f in path.rglob(glob):

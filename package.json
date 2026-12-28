@@ -42,6 +42,10 @@
       {
         "from": "dist/recall-engine",
         "to": "engine"
+      },
+      {
+        "from": "mobile-web/out",
+        "to": "mobile-web"
       }
     ],
     "win": {

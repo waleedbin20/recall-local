@@ -2,7 +2,7 @@ name: Recall Desktop
 on:
   push:
     branches: [main]
-    paths: ['desktop/**', 'package*.json', '*.py', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'mobile-web/**', 'package*.json', '*.py', '.github/workflows/desktop.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +28,12 @@ jobs:
           cache: npm
       - run: python -m pip install -r desktop/requirements.txt
       - run: npm ci --no-audit --no-fund
+      - name: Build Next.js mobile Remote Control app
+        working-directory: mobile-web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
       - run: npm run prepare:app
       - run: python -m unittest -v desktop.test_memory
       - run: npm run freeze
@@ -67,7 +73,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: Recall-Windows-x64
-      - name: Publish the verified installer to the private repository
+      - name: Publish the verified installer to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

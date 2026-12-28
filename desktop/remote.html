@@ -11,64 +11,40 @@
   <link rel="stylesheet" href="/transitions.css" />
   <style>
     :root {
-      --canvas: #f4f4f6;
-      --side: #f9f9fb;
-      --surface: #ffffff;
-      --surface-glass: rgba(255, 255, 255, 0.88);
-      --well: #f1f1f5;
-      --line: #e2e2e8;
-      --line-soft: #ebebef;
-      --main: #18181d;
-      --mute: #525260;
-      --faint: #636370;
-      --accent: #5e4ae3;
-      --accent-hover: #513fd1;
-      --accent-soft: #efecfc;
-      --accent-border: #d8d0fb;
-      --accent-ink: #ffffff;
-      --green: #146c43;
-      --green-soft: #e6f6ee;
-      --amber: #8f570a;
-      --amber-soft: #fef4e2;
-      --red: #b42318;
-      --red-soft: #feeceb;
-      --user-bg: #efecfc;
-      --user-border: #dad2fb;
-      --shadow-xs: 0 1px 2px rgba(15, 15, 25, 0.05);
-      --shadow-sm: 0 2px 8px rgba(15, 15, 25, 0.07);
-      --shadow-lg: 0 16px 48px rgba(15, 15, 25, 0.16);
+      --canvas: var(--ds-canvas);
+      --side: var(--ds-side);
+      --surface: var(--ds-surface);
+      --surface-glass: var(--ds-surface-glass);
+      --well: var(--ds-well);
+      --line: var(--ds-line);
+      --line-soft: var(--ds-line-soft);
+      --main: var(--ds-main);
+      --mute: var(--ds-mute);
+      --faint: var(--ds-faint);
+      --accent: var(--ds-accent);
+      --accent-hover: var(--ds-accent-hover);
+      --accent-soft: var(--ds-accent-soft);
+      --accent-border: var(--ds-accent-border);
+      --accent-ink: var(--ds-accent-ink);
+      --green: var(--ds-green);
+      --green-soft: var(--ds-green-soft);
+      --amber: var(--ds-amber);
+      --amber-soft: var(--ds-amber-soft);
+      --red: var(--ds-red);
+      --red-soft: var(--ds-red-soft);
+      --user-bg: var(--ds-accent-soft);
+      --user-border: var(--ds-accent-border);
+      --shadow-xs: var(--ds-shadow-xs);
+      --shadow-sm: var(--ds-shadow-sm);
+      --shadow-lg: var(--ds-shadow-lg);
       --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       --safe-t: env(safe-area-inset-top, 0px);
       --safe-b: env(safe-area-inset-bottom, 0px);
       color-scheme: light;
     }
     [data-theme="dark"] {
-      --canvas: #101013;
-      --side: #141418;
-      --surface: #18181d;
-      --surface-glass: rgba(24, 24, 29, 0.86);
-      --well: #212128;
-      --line: #2d2d36;
-      --line-soft: #24242c;
-      --main: #f2f2f5;
-      --mute: #ababb8;
-      --faint: #9393a3;
-      --accent: #b4a5ff;
-      --accent-hover: #c5b8ff;
-      --accent-soft: #26203b;
-      --accent-border: #433769;
-      --accent-ink: #17122b;
-      --green: #6bd5a4;
-      --green-soft: #152b22;
-      --amber: #f0bf75;
-      --amber-soft: #2f2516;
-      --red: #f57c73;
-      --red-soft: #311a1a;
       --user-bg: #27223a;
       --user-border: #3d345c;
-      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
-      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.32);
-      --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
       color-scheme: dark;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -252,11 +228,12 @@
     /* Chat feed */
     .feed {
       flex: 1; overflow-y: auto; padding: 14px 14px 18px;
-      display: flex; flex-direction: column; gap: 11px;
+      display: flex; flex-direction: column; gap: 12px;
       -webkit-overflow-scrolling: touch; min-height: 0;
+      scroll-behavior: auto;
     }
     .bubble {
-      padding: 12px 14px; border-radius: 15px; border: 1px solid var(--line);
+      padding: 12px 15px; border-radius: 16px; border: 1px solid var(--line);
       background: var(--surface); max-width: 78ch; overflow-wrap: anywhere;
       box-shadow: var(--shadow-xs);
     }
@@ -268,18 +245,73 @@
       align-self: flex-start; border-bottom-left-radius: 5px; width: min(100%, 78ch);
     }
     .bubble .meta {
-      font-size: 11.5px; color: var(--faint); margin-bottom: 5px;
+      font-size: 11.5px; color: var(--faint); margin-bottom: 6px;
       display: flex; gap: 8px; align-items: center;
     }
     .bubble .meta b { color: var(--mute); font-weight: 620; }
-    .bubble .txt { white-space: pre-wrap; line-height: 1.56; font-size: 14.8px; }
-    .bubble pre {
-      margin: 8px 0; padding: 10px 12px; border-radius: 10px; overflow-x: auto;
-      background: var(--well); border: 1px solid var(--line);
-      font: 12.5px/1.52 var(--mono); white-space: pre;
+    .bubble .txt { line-height: 1.58; font-size: 14.8px; white-space: normal; }
+    .bubble .txt.plain-user { white-space: pre-wrap; }
+    .bubble .txt > *:first-child { margin-top: 0; }
+    .bubble .txt > *:last-child { margin-bottom: 0; }
+    .bubble .txt p { margin: 0 0 8px; }
+    .bubble .md-h { font-weight: 650; color: var(--main); margin: 12px 0 5px; letter-spacing: -0.02em; line-height: 1.28; }
+    .bubble .md-h1 { font-size: 17px; }
+    .bubble .md-h2 { font-size: 15.8px; }
+    .bubble .md-h3, .bubble .md-h4 { font-size: 14.8px; }
+    .bubble .md-h5, .bubble .md-h6 { font-size: 13.5px; color: var(--mute); }
+    .bubble .md-ul, .bubble .md-ol { margin: 6px 0 9px; padding-left: 20px; }
+    .bubble .md-ul li, .bubble .md-ol li { margin: 3px 0; }
+    .bubble .md-quote {
+      margin: 8px 0; padding: 5px 12px; border-left: 2.5px solid var(--accent);
+      color: var(--mute); background: var(--well); border-radius: 0 8px 8px 0;
     }
-    .bubble code { font: 0.9em var(--mono); background: var(--well); padding: 1px 5px; border-radius: 5px; }
+    .bubble .md-quote p { margin: 2px 0; }
+    .bubble .md-hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+    .bubble .md-del { opacity: 0.7; }
+    .bubble .md-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+    .bubble .md-code {
+      margin: 9px 0; border-radius: 11px; overflow: hidden;
+      border: 1px solid var(--line); background: var(--well);
+    }
+    .bubble .md-code .code-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 11px; border-bottom: 1px solid var(--line);
+      font: 11.5px var(--mono); color: var(--mute);
+      background: rgba(128, 128, 150, 0.06);
+    }
+    .bubble .md-copy-code {
+      min-height: 24px; padding: 0 8px; border-radius: 6px;
+      font: 560 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--mute);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .bubble .md-copy-code:hover { background: var(--surface); color: var(--main); }
+    }
+    .bubble .md-copy-code.copied { color: var(--green); }
+    .bubble .md-code pre {
+      margin: 0; padding: 11px 12px; border: 0; border-radius: 0;
+      overflow-x: auto; font: 12.5px/1.52 var(--mono); white-space: pre; background: transparent;
+    }
+    .bubble .inline-code, .bubble code {
+      font: 0.89em var(--mono); background: var(--well); padding: 1px 5px; border-radius: 5px;
+    }
     .bubble pre code { padding: 0; background: none; }
+    .bubble .md-table-wrap {
+      margin: 9px 0; overflow-x: auto; border: 1px solid var(--line);
+      border-radius: 10px; background: var(--well);
+    }
+    .bubble .md-table {
+      width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45;
+      font-variant-numeric: tabular-nums;
+    }
+    .bubble .md-table th, .bubble .md-table td {
+      padding: 7px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: top;
+    }
+    .bubble .md-table thead th {
+      font-weight: 620; color: var(--main); background: rgba(128, 128, 150, 0.08);
+      border-bottom: 1px solid var(--line);
+    }
+    .bubble .md-table tbody tr:last-child td { border-bottom: 0; }
     .copy-msg-btn {
       margin-left: auto; min-height: 24px; padding: 0 7px; border-radius: 6px;
       font-size: 11px; color: var(--faint); font-weight: 540;
@@ -289,19 +321,83 @@
     }
     .copy-msg-btn.copied { color: var(--green); }
 
-    /* Tool / approval / error cards */
-    .tool-card {
-      border: 1px solid var(--line); background: var(--well); border-radius: 11px;
-      padding: 9px 12px; font-size: 12.5px; max-width: 78ch;
+    /* Tool / thinking / approval / error cards */
+    .thought-card, .tool-card {
+      border: 1px solid var(--line); background: var(--well); border-radius: 12px;
+      padding: 9px 12px; font-size: 12.5px; max-width: 78ch; width: min(100%, 78ch);
     }
-    .tool-card summary {
-      cursor: pointer; font-weight: 570; display: flex; gap: 8px; align-items: center;
-      list-style: none;
+    .thought-card {
+      border-color: var(--accent-border); background: var(--accent-soft);
     }
-    .tool-card summary::-webkit-details-marker { display: none; }
+    .thought-card summary, .tool-card summary {
+      cursor: pointer; font-weight: 590; display: flex; gap: 8px; align-items: center;
+      list-style: none; min-height: 24px;
+    }
+    .thought-card summary::-webkit-details-marker, .tool-card summary::-webkit-details-marker { display: none; }
+    .thought-card summary::after, .tool-card summary::after {
+      content: '▸'; margin-left: auto; color: var(--faint); font-size: 11px;
+      transition: transform var(--duration-quick) var(--ease-smooth-out);
+    }
+    .thought-card[open] summary::after, .tool-card[open] summary::after { transform: rotate(90deg); }
+    .thought-body {
+      margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--accent-border);
+      font-size: 12.8px; line-height: 1.5; color: var(--mute); white-space: pre-wrap; overflow-wrap: anywhere;
+    }
     .tool-card pre {
-      margin: 8px 0 0; font: 11.5px/1.48 var(--mono);
-      white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mute);
+      margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line);
+      font: 11.5px/1.48 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mute);
+    }
+    .turn-note {
+      font-size: 11.5px; color: var(--faint); text-align: center; padding: 2px 10px;
+      align-self: center;
+    }
+    /* Inline slash skill picker */
+    .composer { position: relative; }
+    .skill-picker {
+      position: absolute; left: 10px; right: 10px; bottom: calc(100% + 6px); z-index: 30;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+      box-shadow: var(--shadow-lg); overflow: hidden;
+      display: flex; flex-direction: column; max-height: min(360px, 52dvh);
+      animation: t-panel-enter 160ms var(--ease-smooth-out) both;
+    }
+    .skill-picker-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--side);
+      font-size: 11px; font-weight: 680; text-transform: uppercase; letter-spacing: 0.05em; color: var(--faint);
+    }
+    .skill-picker-search {
+      display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+      border-bottom: 1px solid var(--line); background: var(--surface);
+    }
+    .skill-picker-search input {
+      flex: 1; min-width: 0; font-size: 16px; min-height: 32px; color: var(--main);
+    }
+    .skill-picker-list {
+      overflow-y: auto; padding: 5px; -webkit-overflow-scrolling: touch;
+      max-height: min(260px, 38dvh);
+    }
+    .skill-picker-item {
+      width: 100%; display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 10px; padding: 10px 11px; border-radius: 10px; text-align: left;
+      min-height: 44px;
+    }
+    .skill-picker-item.is-active, .skill-picker-item:active {
+      background: var(--accent-soft);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .skill-picker-item:hover { background: var(--accent-soft); }
+    }
+    .skill-picker-item b { font-size: 13.5px; font-weight: 620; color: var(--main); display: block; }
+    .skill-picker-item small {
+      display: block; margin-top: 2px; font-size: 12px; color: var(--mute); line-height: 1.35;
+    }
+    .skill-picker-empty {
+      padding: 18px 12px; text-align: center; font-size: 13px; color: var(--mute);
+    }
+    .skill-picker-foot {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 12px; border-top: 1px solid var(--line); background: var(--side);
+      font-size: 11px; color: var(--faint);
     }
     .approval-card {
       border: 1.5px solid var(--amber); background: var(--amber-soft); border-radius: 13px;
@@ -347,17 +443,31 @@
       background: var(--side); flex: none;
       display: flex; flex-direction: column; gap: 8px;
     }
-    .composer textarea {
-      width: 100%; min-height: 44px; max-height: 148px; padding: 11px 13px;
-      border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
-      font-size: 16px; line-height: 1.42; resize: none;
+    .composer-box {
+      border-radius: 13px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      padding: 8px 10px 8px;
       box-shadow: var(--shadow-xs);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
       transition: border-color var(--duration-quick) ease, box-shadow var(--duration-quick) ease;
     }
-    .composer textarea:focus {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-soft);
+    .composer textarea {
+      width: 100%; min-height: 36px; max-height: 148px; padding: 3px 3px;
+      border-radius: 0; border: 0; background: transparent;
+      font-size: 16px; line-height: 1.42; resize: none;
+      box-shadow: none; outline: none;
+    }
+    .composer textarea:focus,
+    .composer textarea:focus-visible {
+      outline: none !important;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    dialog select.t-select {
+      background-color: var(--well);
     }
     .queue-row {
       display: flex; align-items: center; gap: 8px; padding: 7px 10px;
@@ -391,6 +501,63 @@
       display: inline-grid; place-items: center;
     }
 
+    .feed > * { flex-shrink: 0; }
+    /* Streamed media & preview */
+    .stream-media {
+      margin: 0; max-width: min(100%, 520px); border: 1px solid var(--line);
+      border-radius: 13px; background: var(--well); overflow: hidden; flex-shrink: 0;
+    }
+    .stream-media img {
+      display: block; width: 100%; max-height: 360px; object-fit: contain; background: var(--surface);
+    }
+    .media-zoom { display: block; width: 100%; padding: 0; }
+    .media-cap {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 6px 11px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--mute);
+    }
+    .media-fallback {
+      border: 1px dashed var(--line); border-radius: 11px; padding: 9px 12px;
+      background: var(--well); display: flex; flex-direction: column; gap: 2px;
+      font-size: 12.5px; max-width: min(100%, 520px);
+    }
+    .media-err {
+      padding: 16px 12px; text-align: center; font-size: 12.5px; color: var(--red); background: var(--red-soft);
+    }
+    .media-lightbox img { display: block; max-width: 100%; max-height: 74dvh; margin: 0 auto; border-radius: 8px; }
+    .preview-pane { display: flex; flex-direction: column; gap: 10px; flex: 1 0 auto; min-height: 0; }
+    .preview-bar {
+      display: flex; flex-direction: column; gap: 9px; padding: 11px 12px;
+      border: 1px solid var(--line); border-radius: 12px; background: var(--side); flex: none;
+    }
+    .preview-inputs {
+      display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; width: 100%; min-width: 0;
+    }
+    .preview-inputs .preview-port { flex: 0 0 112px; width: 112px; }
+    .preview-inputs .preview-label { flex: 1 1 0; width: 0; min-width: 0; }
+    .preview-actions {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%;
+    }
+    .preview-actions .btn,
+    .preview-actions a.btn {
+      flex: 0 0 auto; width: auto; max-width: max-content; min-height: 36px; padding: 0 12px;
+      display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
+      white-space: nowrap;
+    }
+    .preview-hidpi-note {
+      border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--main);
+      border-radius: 10px; padding: 8px 11px; font-size: 12px; line-height: 1.42;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .preview-frame-wrap {
+      flex: 1 1 auto; min-height: 360px; border: 1px solid var(--line); border-radius: 12px;
+      overflow: hidden; background: var(--surface); display: flex; flex-direction: column;
+    }
+    .preview-frame { display: block; width: 100%; flex: 1 1 auto; border: 0; min-height: 360px; background: #fff; }
+    .preview-input {
+      min-height: 38px; padding: 0 11px; border-radius: 9px;
+      border: 1px solid var(--line); background: var(--surface); font-size: 15px;
+    }
+    .preview-note { font-size: 11.5px; color: var(--faint); line-height: 1.4; }
     /* Empty / pair / skeleton */
     .pair-card {
       max-width: 400px; width: calc(100% - 28px); margin: 12vh auto; padding: 26px;
@@ -468,7 +635,7 @@
       .list { padding-bottom: 14px; }
       .btn.icon { width: 42px; min-height: 42px; }
       .chip { min-height: 36px; }
-      .seg-wrap .t-tab { min-height: 36px; }
+      .seg-wrap .t-tab { min-height: 36px; padding: 0 9px; font-size: 12px; }
       dialog {
         margin: auto 0 0 0; width: 100vw; max-width: 100vw; max-height: 90dvh;
         border-radius: 20px 20px 0 0; border-bottom: 0;
@@ -488,16 +655,14 @@
 <div id="root"></div>
 <dialog id="dlg"></dialog>
 <div class="toast t-toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/markdown.js"></script>
 <script>
 'use strict'
 const $ = (id) => document.getElementById(id)
-const esc = (s) => String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const stripXml = (s) => {
-  const t = String(s || '')
-  if (!t.includes('<')) return t
-  const m = t.match(/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/)
-  if (m) return m[1].trim()
-  return t.replace(/<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/g, '').trim()
+const esc = (s) => (window.RecallMarkdown ? window.RecallMarkdown.esc(s) : String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;'))
+const stripXml = (s) => (window.RecallMarkdown ? window.RecallMarkdown.stripXml(s) : String(s || ''))
+const isCoarsePointer = () => {
+  try { return window.matchMedia('(pointer: coarse)').matches } catch { return false }
 }
 const shortTime = (iso) => {
   if (!iso) return ''
@@ -510,19 +675,7 @@ const shortTime = (iso) => {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 const base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || ''
-const fmtMd = (raw) => {
-  const parts = stripXml(raw).split(/(```[\w-]*\n[\s\S]*?```)/g)
-  return parts.map((p) => {
-    if (p.startsWith('```') && p.endsWith('```')) {
-      const inner = p.slice(3, -3)
-      const nl = inner.indexOf('\n')
-      return `<pre><code>${esc((nl > -1 ? inner.slice(nl + 1) : inner).replace(/\n$/, ''))}</code></pre>`
-    }
-    return esc(p)
-      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
-  }).join('')
-}
+const fmtMd = (raw) => (window.RecallMarkdown ? window.RecallMarkdown.renderMarkdown(raw, { codeCopy: true }) : esc(stripXml(raw)))
 const brandSvg = `<svg width="16" height="16" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 20V11Q3 8 6 6L13 2Q16 0 19 2L28 7L22 11L16 7L9 11V23Z" fill="currentColor" opacity=".88"/><path d="M12 29V15L17 12L23 15L17 18V26Z" fill="currentColor" opacity=".6"/><path d="M29 10V20Q29 23 26 25L18 30L18 23L23 20V14Z" fill="currentColor" opacity=".45"/></svg>`
 const navIcons = {
   sessions: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>`,
@@ -537,6 +690,10 @@ document.addEventListener('touchstart', () => {}, { passive: true })
 let state = null
 let authed = true
 let connected = false
+let everConnected = false
+let connLost = false
+let authExpired = false
+let reconnectTimer = 0
 let view = 'sessions' // sessions | approvals | search
 let sel = ''
 let tab = 'live' // live | diff | inbox | info
@@ -549,10 +706,16 @@ let diff = null
 let searchQuery = ''
 let searchHits = []
 let skillsList = []
+let skillsLoading = null
+let inlineSkill = null // { mode: 'slash'|'button', start, end, query, index, items }
+let openDetailIds = new Set()
+let feedRaf = 0
 let autoApprove = false
 let stickBottom = true
 let savedFeedScroll = 0
 let draft = ''
+let previewErr = ''
+let forceInlinePreview = false
 let es = null
 let toastTimer = null
 let navAnim = '' // 'in' | 'back' | ''
@@ -620,13 +783,93 @@ async function api(url, opts = {}) {
   return data
 }
 
+function relSync(iso) {
+  if (!iso) return 'Never synced'
+  const ms = Date.now() - new Date(iso).getTime()
+  if (!Number.isFinite(ms) || ms < 0) return 'Synced'
+  const mins = Math.floor(ms / 60000)
+  if (mins < 1) return 'Synced just now'
+  if (mins < 60) return 'Synced ' + mins + 'm ago'
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return 'Synced ' + hrs + 'h ago'
+  return 'Synced ' + Math.floor(hrs / 24) + 'd ago'
+}
+
+function provenanceText(cur, d) {
+  const origin = String(d?.origin || cur?.origin || '')
+  if (origin === 'manual://chatgpt-saved-memory') return 'Manual saved-memory import'
+  if (d?.runtime?.active) return d.runtime.mode === 'acp' ? 'Live ACP Chat (in-memory)' : 'Live stream-json (in-memory)'
+  if (cur?.source === 'recall') return 'Local Recall room'
+  if (cur?.source === 'chatgpt') return origin ? 'Manual history export' : 'ChatGPT'
+  if (origin) return 'Indexed local transcript'
+  return 'Local workspace'
+}
+
+function updateConnBanner() {
+  document.querySelectorAll('[data-conn-banner]').forEach((el) => {
+    if (authExpired) {
+      el.hidden = false
+      el.className = 't-conn-banner is-err'
+      el.innerHTML = '<span>Session expired or rotated. Re-pair to reconnect.</span><button type="button" class="btn sm" data-repair-now="1">Re-pair</button>'
+    } else if (connLost) {
+      el.hidden = false
+      el.className = 't-conn-banner'
+      el.innerHTML = '<span class="row" style="gap:7px"><span class="t-spinner" aria-hidden="true"></span><span>Connection lost — reconnecting…</span></span><button type="button" class="btn sm" data-retry-conn="1">Retry now</button>'
+    } else {
+      el.hidden = true
+    }
+    const r = el.querySelector('[data-retry-conn]')
+    if (r) r.onclick = () => { connLost = true; connectEvents(); refreshState() }
+    const p = el.querySelector('[data-repair-now]')
+    if (p) p.onclick = () => { authed = false; authExpired = false; render() }
+  })
+}
+
 function connectEvents() {
   if (es) es.close()
+  clearTimeout(reconnectTimer)
   es = new EventSource('/api/events')
-  es.onopen = () => { connected = true; updateConnDot() }
-  es.onerror = () => { connected = false; updateConnDot() }
+  es.onopen = () => {
+    const recovered = everConnected && connLost
+    everConnected = true
+    connected = true
+    connLost = false
+    authExpired = false
+    updateConnDot()
+    updateConnBanner()
+    if (recovered) {
+      toast('Reconnected — synced latest state')
+      refreshState()
+    }
+  }
+  es.onerror = () => {
+    connected = false
+    connLost = everConnected
+    updateConnDot()
+    updateConnBanner()
+    // Probe auth status once so rotated/expired tokens stop looping silently.
+    fetch('/api/state', { credentials: 'same-origin' })
+      .then((res) => {
+        if (res.status === 401) {
+          authExpired = true
+          connLost = false
+          try { es.close() } catch {}
+          updateConnBanner()
+        }
+      })
+      .catch(() => {})
+  }
   es.addEventListener('change', () => { refreshState() })
   es.addEventListener('exit', () => { refreshState() })
+  es.addEventListener('preview', (e) => {
+    try {
+      const p = JSON.parse(e.data)
+      if (p.sid === sel && detail) {
+        detail.preview = p.preview || null
+        if (tab === 'preview') render()
+      }
+    } catch {}
+  })
   es.addEventListener('auto_approve', (e) => {
     try {
       const p = JSON.parse(e.data)
@@ -665,34 +908,238 @@ function connectEvents() {
         rt.queue = ev.queue || []
       } else if (ev.kind === 'usage') {
         rt.usage = { used: ev.used, size: ev.size }
-      } else if (ev.kind === 'assistant_delta') {
-        const last = rt.events[rt.events.length - 1]
-        if (last && last.kind === 'assistant_delta' && last.messageId === ev.messageId) {
-          last.text = (last.text || '') + ev.text
-        } else {
-          rt.events.push(ev)
-        }
-      } else if (ev.kind === 'thought_delta') {
-        const last = rt.events[rt.events.length - 1]
-        if (last && last.kind === 'thought_delta' && last.messageId === ev.messageId) {
-          last.text = (last.text || '') + ev.text
+      } else if (ev.kind === 'assistant_delta' || ev.kind === 'thought_delta') {
+        const match = ev.messageId
+          ? [...rt.events].reverse().find((x) => x.kind === ev.kind && x.messageId === ev.messageId)
+          : rt.events[rt.events.length - 1]
+        if (match && match.kind === ev.kind && (!ev.messageId || match.messageId === ev.messageId)) {
+          match.text = (match.text || '') + ev.text
+          match.ts = ev.ts || match.ts
         } else {
           rt.events.push(ev)
         }
       } else {
         rt.events.push(ev)
       }
-      if (rt.events.length > 220) rt.events.splice(0, rt.events.length - 220)
-      if (tab === 'live') updateFeedOnly()
+      if (rt.events.length > 260) rt.events.splice(0, rt.events.length - 260)
+      if (tab === 'live') scheduleFeedUpdate()
     }
   })
 }
 
+function scheduleFeedUpdate() {
+  if (feedRaf) return
+  feedRaf = requestAnimationFrame(() => {
+    feedRaf = 0
+    updateFeedOnly()
+  })
+}
+
+function preloadSkills() {
+  if (skillsList.length) return Promise.resolve(skillsList)
+  if (skillsLoading) return skillsLoading
+  skillsLoading = api('/api/skills')
+    .then((list) => {
+      skillsList = Array.isArray(list) ? list : []
+      if (inlineSkill) {
+        inlineSkill.items = rankSkills(inlineSkill.query)
+        inlineSkill.index = 0
+        paintSkillPicker()
+      }
+      return skillsList
+    })
+    .catch(() => [])
+    .finally(() => { skillsLoading = null })
+  return skillsLoading
+}
+
+function matchSlashTrigger(text, caret) {
+  const pos = typeof caret === 'number' ? caret : text.length
+  const before = text.slice(0, pos)
+  const m = before.match(/(?:^|\s)(\/([a-zA-Z0-9._:-]*))$/)
+  if (!m) return null
+  const token = m[1]
+  return { start: pos - token.length, end: pos, query: m[2] || '' }
+}
+
+function rankSkills(rawQuery) {
+  const term = String(rawQuery || '').trim().toLowerCase()
+  const scored = []
+  for (const sk of skillsList) {
+    const n = String(sk?.name || '').toLowerCase()
+    const desc = String(sk?.description || '').toLowerCase()
+    if (!n) continue
+    if (!term) scored.push({ sk, score: 1 })
+    else if (n === term) scored.push({ sk, score: 0 })
+    else if (n.startsWith(term)) scored.push({ sk, score: 1 })
+    else if (n.includes(term)) scored.push({ sk, score: 2 })
+    else if (desc.includes(term)) scored.push({ sk, score: 3 })
+  }
+  scored.sort((a, b) => a.score - b.score || a.sk.name.localeCompare(b.sk.name))
+  return scored.slice(0, 30).map((x) => x.sk)
+}
+
+function renderSkillPickerMarkup() {
+  if (!inlineSkill) return ''
+  const items = inlineSkill.items || []
+  const loading = Boolean(skillsLoading) && !skillsList.length
+  const rows = items.length
+    ? items.map((sk, i) => `<button type="button" role="option" id="rc-sp-opt-${i}" aria-selected="${i === inlineSkill.index ? 'true' : 'false'}" class="skill-picker-item t-focus-ring${i === inlineSkill.index ? ' is-active' : ''}" data-pick-skill="${esc(sk.name)}"><span class="grow"><b>/${esc(sk.name)}</b>${sk.description ? `<small class="trunc">${esc(sk.description)}</small>` : ''}</span><span class="faint">${esc((sk.sources || []).join(' · '))}</span></button>`).join('')
+    : `<div class="skill-picker-empty">${loading ? 'Loading skills…' : 'No matching skills.'}</div>`
+  const searchHtml = inlineSkill.mode === 'button'
+    ? `<div class="skill-picker-search"><input type="text" id="skInlineSearch" placeholder="Search skills (e.g. zoho, audit, security…)" value="${esc(inlineSkill.query)}" autocomplete="off" /></div>`
+    : ''
+  const hint = isCoarsePointer() ? 'Tap a skill to insert' : '↑↓ Navigate · Enter Insert · Esc Close'
+  return `<div class="skill-picker" role="dialog" aria-label="Skills">
+    <div class="skill-picker-head"><span>Skills</span><button type="button" class="btn icon ghost sm" id="spCloseBtn" aria-label="Close skills" style="width:28px;min-height:28px">×</button></div>
+    ${searchHtml}
+    <div class="skill-picker-list" role="listbox" aria-label="Skill options">${rows}</div>
+    <div class="skill-picker-foot"><span>${hint}</span><span class="num">${items.length} ${items.length === 1 ? 'match' : 'matches'}</span></div>
+  </div>`
+}
+
+function paintSkillPicker() {
+  const slot = $('skillPickerSlot')
+  const ta = $('draft')
+  if (ta) ta.setAttribute('aria-expanded', inlineSkill ? 'true' : 'false')
+  if (!slot) return
+  const keepSearch = document.activeElement?.id === 'skInlineSearch'
+  const sPos = keepSearch ? $('skInlineSearch').selectionStart : null
+  slot.innerHTML = inlineSkill ? renderSkillPickerMarkup() : ''
+  if (!inlineSkill) {
+    if (ta) ta.removeAttribute('aria-activedescendant')
+    return
+  }
+  const closeBtn = $('spCloseBtn')
+  if (closeBtn) closeBtn.onclick = () => { closeSkillPicker(); $('draft')?.focus() }
+  const si = $('skInlineSearch')
+  if (si) {
+    si.oninput = (e) => {
+      if (!inlineSkill) return
+      inlineSkill.query = e.target.value
+      inlineSkill.items = rankSkills(inlineSkill.query)
+      inlineSkill.index = 0
+      paintSkillPicker()
+    }
+    si.onkeydown = handleSkillPickerKey
+    if (keepSearch) {
+      si.focus()
+      if (sPos != null) si.setSelectionRange(sPos, sPos)
+    }
+  }
+  slot.querySelectorAll('[data-pick-skill]').forEach((b) => {
+    b.onpointerdown = (e) => e.preventDefault()
+    b.onclick = () => applySkillPick(b.dataset.pickSkill)
+  })
+  const act = slot.querySelector('.skill-picker-item.is-active')
+  if (act && ta) ta.setAttribute('aria-activedescendant', act.id)
+}
+
+function updateSkillPickerActive() {
+  const slot = $('skillPickerSlot')
+  if (!slot || !inlineSkill) return
+  slot.querySelectorAll('.skill-picker-item').forEach((el, i) => {
+    const on = i === inlineSkill.index
+    el.classList.toggle('is-active', on)
+    el.setAttribute('aria-selected', on ? 'true' : 'false')
+    if (on) {
+      el.scrollIntoView({ block: 'nearest' })
+      $('draft')?.setAttribute('aria-activedescendant', el.id)
+    }
+  })
+}
+
+function openInlineSkills(mode = 'button', range = null) {
+  const query = range ? range.query : ''
+  inlineSkill = {
+    mode,
+    start: range ? range.start : ($('draft')?.selectionStart ?? draft.length),
+    end: range ? range.end : ($('draft')?.selectionEnd ?? draft.length),
+    query,
+    index: 0,
+    items: rankSkills(query),
+  }
+  paintSkillPicker()
+  preloadSkills()
+  if (mode === 'button') $('skInlineSearch')?.focus()
+}
+
+function closeSkillPicker() {
+  if (!inlineSkill) return
+  inlineSkill = null
+  paintSkillPicker()
+}
+
+function applySkillPick(name) {
+  const ta = $('draft')
+  const cur = ta ? ta.value : draft
+  const insertion = '/' + name + ' '
+  let next = cur
+  let caret = cur.length
+  if (inlineSkill?.mode === 'slash') {
+    const start = Math.max(0, Math.min(inlineSkill.start, cur.length))
+    const end = Math.max(start, Math.min(inlineSkill.end, cur.length))
+    next = cur.slice(0, start) + insertion + cur.slice(end)
+    caret = start + insertion.length
+  } else {
+    const start = ta?.selectionStart ?? cur.length
+    const end = ta?.selectionEnd ?? cur.length
+    const needSpace = start > 0 && !/\s/.test(cur[start - 1]) ? ' ' : ''
+    next = cur.slice(0, start) + needSpace + insertion + cur.slice(end)
+    caret = start + needSpace.length + insertion.length
+  }
+  draft = next
+  closeSkillPicker()
+  if (ta) {
+    ta.value = next
+    ta.style.height = '44px'
+    ta.style.height = Math.min(148, ta.scrollHeight) + 'px'
+    ta.focus()
+    ta.setSelectionRange(caret, caret)
+  }
+  toast('Inserted /' + name)
+}
+
+function handleSkillPickerKey(e) {
+  if (!inlineSkill || e.isComposing || e.keyCode === 229) return false
+  const items = inlineSkill.items || []
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    closeSkillPicker()
+    $('draft')?.focus()
+    return true
+  }
+  if (e.key === 'ArrowDown' && items.length) {
+    e.preventDefault()
+    inlineSkill.index = (inlineSkill.index + 1) % items.length
+    updateSkillPickerActive()
+    return true
+  }
+  if (e.key === 'ArrowUp' && items.length) {
+    e.preventDefault()
+    inlineSkill.index = (inlineSkill.index - 1 + items.length) % items.length
+    updateSkillPickerActive()
+    return true
+  }
+  if ((e.key === 'Enter' || e.key === 'Tab') && items.length) {
+    e.preventDefault()
+    applySkillPick(items[inlineSkill.index].name)
+    return true
+  }
+  return false
+}
+
+document.addEventListener('click', (e) => {
+  if (inlineSkill && !e.target.closest('.skill-picker') && !e.target.closest('#skillsBtn') && e.target.id !== 'draft') {
+    closeSkillPicker()
+  }
+})
+
 function updateConnDot() {
   const pill = $('connPill')
   if (pill) {
-    pill.className = 'pill ' + (connected ? 'ok' : 'warn')
-    pill.innerHTML = `<span class="dot ${connected ? 'ok' : 'warn'}"></span>${connected ? 'Live' : 'Sync…'}`
+    pill.className = 'pill ' + (authExpired ? 'err' : connected ? 'ok' : 'warn')
+    pill.innerHTML = `<span class="dot ${authExpired ? 'err' : connected ? 'ok' : 'warn'}"></span>${authExpired ? 'Auth' : connected ? 'Live' : 'Reconnecting'}`
   }
 }
 
@@ -715,48 +1162,12 @@ async function toggleAutoApprove() {
   } catch (e) { toast(e.message) }
 }
 
-async function openSkillsModal() {
-  if (!skillsList.length) {
-    try { skillsList = await api('/api/skills') } catch (e) { return toast(e.message) }
-  }
-  const dlg = $('dlg')
-  dlg.innerHTML = `<div class="t-sheet-handle" aria-hidden="true"></div>
-    <div class="row between" style="margin-bottom:10px"><h3 style="margin:0;font-size:17px;letter-spacing:-0.025em">Run a Skill</h3><button class="btn icon ghost t-press t-press--icon t-focus-ring" id="dlgClose" aria-label="Close">×</button></div>
-    <input type="text" id="skSearch" placeholder="Search skills (e.g. zoho, audit, security…)" />
-    <div id="skList" style="max-height:52dvh;overflow-y:auto"></div>`
-  dlg.showModal()
-  $('dlgClose').onclick = () => dlg.close()
-  const paint = () => {
-    const term = ($('skSearch').value || '').trim().toLowerCase()
-    const matches = skillsList
-      .filter((sk) => !term || sk.name.toLowerCase().includes(term) || (sk.description || '').toLowerCase().includes(term))
-      .slice(0, 60)
-    $('skList').innerHTML = matches.length
-      ? matches.map((sk) => `<button class="skill-row t-focus-ring" data-pick-skill="${esc(sk.name)}"><div class="row between"><b>/${esc(sk.name)}</b><span class="faint">${esc((sk.sources || []).join(' · '))}</span></div><span class="muted trunc">${esc(sk.description || '')}</span></button>`).join('')
-      : '<div class="empty-state"><b>No matching skills</b><span>Try another keyword.</span></div>'
-    document.querySelectorAll('[data-pick-skill]').forEach((b) => {
-      b.onclick = () => {
-        const name = b.dataset.pickSkill
-        const prefix = '/' + name + ' '
-        draft = draft.startsWith(prefix) ? draft : (prefix + draft)
-        dlg.close()
-        const ta = $('draft')
-        if (ta) { ta.value = draft; ta.focus(); ta.setSelectionRange(draft.length, draft.length) }
-        else render()
-        toast('Selected /' + name)
-      }
-    })
-  }
-  $('skSearch').oninput = paint
-  paint()
-  $('skSearch').focus()
-}
-
 async function refreshState() {
   try {
     state = await api('/api/state')
     autoApprove = Boolean(state.autoApprove)
     authed = true
+    preloadSkills()
     if (sel && state.sessions.some((x) => x.sid === sel)) {
       detail = await api('/api/session/' + encodeURIComponent(sel))
       if (tab === 'diff' && detail.folder) {
@@ -779,6 +1190,10 @@ async function openSession(sid, nextTab = 'live') {
   if (switchingSession) {
     navAnim = 'in'
     prevLiveEventCount = 0
+    openDetailIds.clear()
+    inlineSkill = null
+    previewErr = ''
+    forceInlinePreview = false
   }
   sel = sid
   tab = nextTab
@@ -816,40 +1231,95 @@ function buildLiveHtml(cur, d) {
     const isAgent = m.role !== 'user'
     items.push(`<div class="bubble ${isAgent ? 'agent' : 'user'}">
       <div class="meta"><b>${isAgent ? esc(cur.source) : 'You'}</b><span class="num">${shortTime(m.at)}</span>${isAgent ? `<button class="copy-msg-btn t-press t-focus-ring" data-copy-text="${esc(stripXml(m.body))}" aria-label="Copy message">Copy</button>` : ''}</div>
-      <div class="txt">${fmtMd(m.body)}</div>
+      <div class="txt${isAgent ? '' : ' plain-user'}">${isAgent ? fmtMd(m.body) : esc(stripXml(m.body))}</div>
     </div>`)
   }
   const events = rt?.events || []
   const streaming = rt?.status === 'running' || rt?.status === 'starting'
+  // Coalesce genuine tool_update events into their matching tool_call cards.
+  const toolMap = new Map()
+  const renderList = []
   const seenAssistantMsgIds = new Set(events.filter((e) => e.kind === 'assistant' && e.messageId).map((e) => e.messageId))
   events.forEach((ev, idx) => {
     const isNew = idx >= prevLiveEventCount
-    const cls = isNew ? ' t-stream-in' : ''
+    if (ev.kind === 'tool_call') {
+      const idKey = ev.toolCallId || ('tc-' + idx)
+      const entry = { kind: 'tool_call', idKey, title: ev.title || 'Tool', status: ev.status || 'running', detail: ev.detail || '', isNew }
+      toolMap.set(idKey, entry)
+      renderList.push(entry)
+    } else if (ev.kind === 'tool_update') {
+      const match = (ev.toolCallId && toolMap.get(ev.toolCallId)) || [...toolMap.values()].reverse().find((t) => !ev.title || t.title === ev.title)
+      if (match) {
+        if (ev.status) match.status = ev.status
+        if (ev.title) match.title = ev.title
+        if (ev.detail) match.detail = ev.detail
+      } else {
+        renderList.push({ kind: 'tool_call', idKey: ev.toolCallId || ('tu-' + idx), title: ev.title || 'Tool result', status: ev.status || 'completed', detail: ev.detail || '', isNew })
+      }
+    } else {
+      renderList.push({ ...ev, isNew, _idx: idx })
+    }
+  })
+  const lastStreamMsgId = streaming
+    ? [...renderList].reverse().find((e) => e.kind === 'assistant_delta' && !seenAssistantMsgIds.has(e.messageId))?.messageId
+    : null
+  for (const ev of renderList) {
+    const cls = ev.isNew ? ' t-stream-in' : ''
     if (ev.kind === 'user') {
-      if (recentUserTexts.has(String(ev.text || '').trim())) return
-      items.push(`<div class="bubble user${cls}"><div class="meta"><b>You</b><span>live</span></div><div class="txt">${esc(ev.text)}</div></div>`)
+      if (recentUserTexts.has(String(ev.text || '').trim())) continue
+      items.push(`<div class="bubble user${cls}"><div class="meta"><b>You</b><span>live</span></div><div class="txt plain-user">${esc(ev.text)}</div></div>`)
     } else if (ev.kind === 'assistant_delta' && !seenAssistantMsgIds.has(ev.messageId)) {
-      items.push(`<div class="bubble agent${cls}"><div class="meta"><b>${esc(cur.source)}</b><span>streaming</span></div><div class="txt">${fmtMd(ev.text)}${streaming ? '<span class="cursor"></span>' : ''}</div></div>`)
+      const showCursor = streaming && ev.messageId === lastStreamMsgId
+      items.push(`<div class="bubble agent${cls}"><div class="meta"><b>${esc(cur.source)}</b><span>${streaming ? 'streaming' : 'live'}</span></div><div class="txt">${fmtMd(ev.text)}${showCursor ? '<span class="cursor"></span>' : ''}</div></div>`)
     } else if (ev.kind === 'assistant') {
       items.push(`<div class="bubble agent${cls}"><div class="meta"><b>${esc(cur.source)}</b><span class="num">${shortTime(ev.ts)}</span><button class="copy-msg-btn t-press t-focus-ring" data-copy-text="${esc(stripXml(ev.text))}" aria-label="Copy message">Copy</button></div><div class="txt">${fmtMd(ev.text)}</div></div>`)
-    } else if (ev.kind === 'thought_delta') {
-      items.push(`<details class="tool-card${cls}"><summary>💭 Thinking</summary><pre>${esc(ev.text)}</pre></details>`)
+    } else if (ev.kind === 'thought_delta' && String(ev.text || '').trim()) {
+      const dKey = 'thought:' + (ev.messageId || ev._idx)
+      const isOpen = openDetailIds.has(dKey) ? ' open' : ''
+      items.push(`<details class="thought-card${cls}" data-detail-key="${esc(dKey)}"${isOpen}><summary><span class="pill accent">${streaming ? 'Thinking summary' : 'Thought summary'}</span>${streaming ? `<span class="t-think-text faint" data-text="Updating…">Updating…</span>` : `<span class="faint">Provider summary</span>`}</summary><div class="thought-body">${esc(ev.text)}</div></details>`)
     } else if (ev.kind === 'tool_call') {
-      items.push(`<details class="tool-card${cls}"><summary><span class="pill">${esc(ev.status || 'tool')}</span>${esc(ev.title)}</summary>${ev.detail ? `<pre>${esc(ev.detail)}</pre>` : ''}</details>`)
-    } else if (ev.kind === 'info' && ev.title && ev.title.startsWith('Auto-approved')) {
-      items.push(`<div class="info-pill${cls}">✓ ${esc(ev.title)}</div>`)
+      const dKey = 'tool:' + ev.idKey
+      const isOpen = openDetailIds.has(dKey) ? ' open' : ''
+      const st = String(ev.status || 'running').toLowerCase()
+      const pillCls = st.includes('fail') || st.includes('err') ? 'err' : st.includes('comp') || st.includes('done') ? 'ok' : st.includes('pend') || st.includes('run') ? 'accent' : ''
+      items.push(`<details class="tool-card${cls}" data-detail-key="${esc(dKey)}"${isOpen}><summary><span class="pill ${pillCls}">${esc(ev.status || 'tool')}</span><span class="trunc">${esc(ev.title)}</span></summary>${ev.detail ? `<pre>${esc(ev.detail)}</pre>` : ''}</details>`)
+    } else if (ev.kind === 'media') {
+      const sizeStr = ev.bytes ? (ev.bytes < 1024 ? ev.bytes + ' B' : ev.bytes < 1048576 ? Math.round(ev.bytes / 1024) + ' KB' : (ev.bytes / 1048576).toFixed(1) + ' MB') : ''
+      const metaLbl = [String(ev.mimeType || 'image').replace(/^image\//, '').toUpperCase(), sizeStr].filter(Boolean).join(' · ')
+      const alt = ev.alt || ev.label || 'Streamed image'
+      items.push(`<figure class="stream-media${cls}"><button type="button" class="media-zoom t-focus-ring" data-zoom-src="${esc(ev.url)}" data-zoom-alt="${esc(alt)}" aria-label="Expand image: ${esc(alt)}"><img src="${esc(ev.url)}" alt="${esc(alt)}" loading="lazy" /></button><figcaption class="media-cap"><span class="trunc">${esc(ev.label || alt)}</span><span class="num">${esc(metaLbl)}</span></figcaption></figure>`)
+    } else if (ev.kind === 'media_unsupported') {
+      const sizeStr = ev.bytes ? (ev.bytes < 1024 ? ev.bytes + ' B' : Math.round(ev.bytes / 1024) + ' KB') : ''
+      const meta = [ev.mimeType || ev.blockType, sizeStr].filter(Boolean).join(' · ')
+      items.push(`<div class="media-fallback${cls}"><b>${esc(ev.name || ev.blockType || 'Attachment')}</b><span class="muted">${esc(meta ? meta + ' — ' : '')}${esc(ev.reason || 'Not supported inline.')}</span></div>`)
+    } else if (ev.kind === 'turn_done') {
+      const sr = ev.stopReason && ev.stopReason !== 'end_turn' ? ' · ' + ev.stopReason : ''
+      items.push(`<div class="turn-note">Turn completed${esc(sr)}</div>`)
+    } else if (ev.kind === 'info' && ev.title) {
+      if (ev.title.startsWith('Auto-approved')) items.push(`<div class="info-pill${cls}">✓ ${esc(ev.title)}</div>`)
+      else items.push(`<div class="turn-note${cls}">${esc(ev.title)}</div>`)
     } else if (ev.kind === 'error') {
       items.push(`<div class="err-card${cls}"><b>Error:</b> ${esc(ev.message)}</div>`)
     }
-  })
+  }
   prevLiveEventCount = events.length
   if (!items.length) {
-    return `<div class="empty-state"><b>No messages yet</b><span>Send a prompt below or tap <b>Skills</b> to start working with ${esc(cur.source)}.</span></div>`
+    return `<div class="empty-state"><b>No messages yet</b><span>Send a prompt below or type <b>/</b> for skills to start working with ${esc(cur.source)}.</span></div>`
   }
   if (!stickBottom) {
     items.push(`<button class="jump-latest t-press t-focus-ring" id="jumpLatest">↓ Latest</button>`)
   }
   return items.join('')
+}
+
+function wireDetailState() {
+  document.querySelectorAll('details[data-detail-key]').forEach((el) => {
+    el.ontoggle = () => {
+      const k = el.dataset.detailKey
+      if (el.open) openDetailIds.add(k)
+      else openDetailIds.delete(k)
+    }
+  })
 }
 
 function wireCopyButtons() {
@@ -861,6 +1331,31 @@ function wireCopyButtons() {
         btn.classList.add('copied')
         setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied') }, 1500)
       } catch { toast('Could not copy') }
+    }
+  })
+  document.querySelectorAll('[data-copy-code]').forEach((btn) => {
+    btn.onclick = async () => {
+      const code = btn.closest('.md-code')?.querySelector('code')?.textContent || ''
+      try {
+        await navigator.clipboard.writeText(code)
+        btn.textContent = 'Copied'
+        btn.classList.add('copied')
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied') }, 1500)
+      } catch { toast('Could not copy') }
+    }
+  })
+  document.querySelectorAll('.stream-media img').forEach((img) => {
+    img.onerror = () => {
+      const btn = img.closest('.media-zoom')
+      if (btn) btn.outerHTML = '<div class="media-err">Image could not be displayed.</div>'
+    }
+  })
+  document.querySelectorAll('[data-zoom-src]').forEach((btn) => {
+    btn.onclick = () => {
+      const dlg = $('dlg')
+      dlg.innerHTML = `<div class="t-sheet-handle" aria-hidden="true"></div><div class="row between" style="margin-bottom:10px"><h3 style="margin:0;font-size:16px">Image preview</h3><button class="btn icon ghost" id="dlgClose" aria-label="Close">×</button></div><div class="media-lightbox"><img src="${esc(btn.dataset.zoomSrc)}" alt="${esc(btn.dataset.zoomAlt || 'Image')}" /></div>`
+      dlg.showModal()
+      $('dlgClose').onclick = () => dlg.close()
     }
   })
 }
@@ -881,6 +1376,18 @@ function wireFeedScroll() {
   if (j) j.onclick = () => scrollFeedBottom()
 }
 
+function renderQueueMarkup(rt) {
+  return (rt?.queue || [])
+    .map((txt, i) => `<div class="queue-row t-row-enter"><span class="pill num">#${i + 1}</span><span class="grow trunc">${esc(txt)}</span><button class="btn icon ghost t-press t-press--icon t-focus-ring" style="width:28px;min-height:28px" data-rmq="${i}" aria-label="Remove queued">×</button></div>`)
+    .join('')
+}
+
+function wireQueueRemove() {
+  document.querySelectorAll('[data-rmq]').forEach((b) => b.onclick = async () => {
+    try { await api('/api/queue/remove', { method: 'POST', body: JSON.stringify({ sid: sel, index: Number(b.dataset.rmq) }) }); await refreshState() } catch (e) { toast(e.message) }
+  })
+}
+
 function updateFeedOnly() {
   const f = $('feed')
   const cur = state?.sessions.find((x) => x.sid === sel)
@@ -889,10 +1396,11 @@ function updateFeedOnly() {
   f.innerHTML = buildLiveHtml(cur, detail)
   wireApprovalButtons()
   wireCopyButtons()
+  wireDetailState()
   wireFeedScroll()
+  const rt = detail.runtime
   const stPill = $('statusPill')
   if (stPill) {
-    const rt = detail.runtime
     const busy = rt?.status === 'running' || rt?.status === 'starting'
     const label = rt?.status === 'running' ? 'Working…' : rt?.status === 'starting' ? 'Starting…' : rt?.status === 'waiting_approval' ? 'Needs approval' : rt?.status === 'error' ? 'Error' : cur.running ? 'Ready' : 'Stopped'
     const cls = rt?.status === 'waiting_approval' ? 'warn' : rt?.status === 'error' ? 'err' : cur.running ? 'ok' : ''
@@ -901,7 +1409,6 @@ function updateFeedOnly() {
   }
   const actBar = $('activityBar')
   if (actBar) {
-    const rt = detail.runtime
     if (rt?.status === 'running' || rt?.status === 'starting') {
       const txt = rt.statusDetail || 'Working…'
       actBar.hidden = false
@@ -910,6 +1417,13 @@ function updateFeedOnly() {
       actBar.hidden = true
     }
   }
+  const qWrap = $('queueWrap')
+  if (qWrap) {
+    qWrap.innerHTML = renderQueueMarkup(rt)
+    wireQueueRemove()
+  }
+  const sendBtn = $('sendBtn')
+  if (sendBtn) sendBtn.textContent = rt?.status === 'running' || rt?.status === 'starting' ? 'Queue' : 'Send'
   f.scrollTop = stickBottom ? f.scrollHeight : prevTop
 }
 
@@ -921,19 +1435,19 @@ function openNewModal() {
     <div class="row between" style="margin-bottom:6px"><h3 style="margin:0;font-size:17px;letter-spacing:-0.025em">New Isolated Session</h3><button class="btn icon ghost t-press t-press--icon t-focus-ring" id="dlgClose" aria-label="Close">×</button></div>
     <div class="muted" style="margin-bottom:14px">Always starts a brand-new session — never reuses an existing one.</div>
     <label class="field-lbl" for="newSrc">Agent</label>
-    <select id="newSrc">
+    <select id="newSrc" class="t-select">
       <option value="antigravity">Antigravity (ACP Live)</option>
       <option value="claude">Claude Code (stream-json)</option>
     </select>
     <label class="field-lbl" for="newFolder">Project folder</label>
-    <select id="newFolder">
+    <select id="newFolder" class="t-select">
       <option value="" selected>No project (isolated brand-new)</option>
       ${allProjects.map((p) => `<option value="${esc(p)}">${esc(base(p))} (${esc(p)})</option>`).join('')}
     </select>
     <label class="field-lbl" for="newTitle">Session name (optional)</label>
     <input type="text" id="newTitle" placeholder="e.g. Fix checkout flow" />
     <label class="field-lbl" for="newRef">Connect context from existing session (optional)</label>
-    <select id="newRef">
+    <select id="newRef" class="t-select">
       <option value="" selected>None — start completely fresh</option>
       ${refSessions.map((s) => `<option value="${esc(s.sid)}">${s.pinned ? '★ ' : ''}${esc(s.source)} · ${esc(stripXml(s.title).slice(0, 50))}</option>`).join('')}
     </select>
@@ -977,7 +1491,7 @@ function openHandoffModal() {
   dlg.innerHTML = `<div class="t-sheet-handle" aria-hidden="true"></div>
     <div class="row between" style="margin-bottom:10px"><h3 style="margin:0;font-size:17px;letter-spacing:-0.025em">Hand off to another session</h3><button class="btn icon ghost t-press t-press--icon t-focus-ring" id="dlgClose" aria-label="Close">×</button></div>
     <label class="field-lbl" for="hoTarget">Target session</label>
-    <select id="hoTarget">${others.slice(0, 80).map((o) => `<option value="${esc(o.sid)}">${o.running ? '● ' : ''}${esc(o.source)} · ${esc(stripXml(o.title).slice(0, 56))}</option>`).join('')}</select>
+    <select id="hoTarget" class="t-select">${others.slice(0, 80).map((o) => `<option value="${esc(o.sid)}">${o.running ? '● ' : ''}${esc(o.source)} · ${esc(stripXml(o.title).slice(0, 56))}</option>`).join('')}</select>
     <label class="field-lbl" for="hoBody">Message</label>
     <textarea id="hoBody" rows="4" placeholder="Write handoff or instruction…">${esc(draft)}</textarea>
     <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap">
@@ -1074,7 +1588,7 @@ function renderSideContent() {
   const rest = filtered.filter((s) => !s.running && !s.pinned).slice(0, 120)
   return `<div class="search-wrap"><input class="search t-focus-ring" id="searchBox" placeholder="Search sessions or projects…" value="${esc(q)}" /></div>
     <div class="search-wrap" style="padding-top:0">
-      <select id="projSelect" class="search t-focus-ring" style="font-size:14px" aria-label="Filter by project">
+      <select id="projSelect" class="search t-select t-focus-ring" style="font-size:14px" aria-label="Filter by project">
         <option value="">All projects (${allProjects.length})</option>
         ${allProjects.map((p) => `<option value="${esc(p)}" ${projectFilter === p ? 'selected' : ''}>${esc(base(p))}</option>`).join('')}
       </select>
@@ -1144,16 +1658,46 @@ function render() {
         return c ? `<span class="${c}">${esc(l)}</span>` : esc(l)
       }).join('\n')
       tabBody = `<div class="row"><span class="pill accent">${esc(diff?.branch || 'HEAD')}</span><span class="muted num">${diff?.files?.length || 0} changed</span></div>${files}${dl ? `<pre class="diff-pre">${dl}</pre>` : ''}`
+    } else if (tab === 'preview') {
+      const pv = detail.preview
+      const owned = Array.isArray(detail.ownedPorts) ? detail.ownedPorts : []
+      const ownedNums = owned.map((x) => x.port)
+      const defaultPort = pv?.port || ownedNums[0] || ''
+      const isHiDpiChromium = typeof window !== 'undefined' && (window.devicePixelRatio || 1) > 1 && /Chrome|Chromium|Edg/i.test(navigator.userAgent || '')
+      const showInlineFrame = Boolean(pv) && (!isHiDpiChromium || forceInlinePreview)
+      tabBody = `<div class="preview-pane">
+        <div class="preview-bar">
+          <div class="row between" style="flex-wrap:wrap;gap:6px">
+            <b>Session Local Preview</b>
+            <span class="pill ${pv?.reachable ? 'ok' : pv ? 'warn' : ''}">${pv ? (pv.reachable ? 'Running · 127.0.0.1:' + pv.port : 'Unreachable · ' + pv.port) : 'Stopped'}</span>
+          </div>
+          ${owned.length ? `<div class="row" style="flex-wrap:wrap;gap:6px"><span class="faint">Owned by this session:</span>${owned.map((x) => `<button type="button" class="chip" data-pv-port="${x.port}">:${x.port}</button>`).join('')}<button type="button" class="btn sm ghost" id="pvRefreshPorts" aria-label="Refresh session-owned ports">↻</button></div>` : `<div class="row between" style="flex-wrap:wrap;gap:6px"><span class="faint">${esc(detail.ownedPortsReason || 'No loopback listeners owned by this session’s process tree yet.')}</span><button type="button" class="btn sm" id="pvRefreshPorts">Refresh ports</button></div>`}
+          <div class="preview-inputs">
+            <input type="number" min="1024" max="65535" inputmode="numeric" id="pvPort" class="preview-input preview-port" placeholder="Port" value="${esc(defaultPort)}" aria-label="Session-owned localhost port" />
+            <input type="text" id="pvLabel" class="preview-input preview-label" placeholder="Label (optional)" value="${esc(pv?.label || '')}" aria-label="Preview label" />
+          </div>
+          <div class="preview-actions">
+            ${pv ? `<a class="btn primary sm t-press t-focus-ring" id="pvOpenTab" href="${esc(pv.url)}" target="_blank" rel="noopener noreferrer">Open tab</a><button type="button" class="btn sm t-press t-focus-ring" id="pvReload">Reload</button><button type="button" class="btn sm danger t-press t-focus-ring" id="pvStop">Stop</button>` : `<button type="button" class="btn primary sm t-press t-focus-ring" id="pvStart">Start preview</button>`}
+          </div>
+          ${previewErr ? `<div class="err-card" id="pvErrCard">${esc(previewErr)}</div>` : ''}
+          ${pv?.lastError ? `<div class="err-card">${esc(pv.lastError)}</div>` : ''}
+          <div class="preview-note">Server-enforced ownership: only IPv4 loopback listeners (1024–65535) inside this session’s active process tree are allowed. Sandboxed in an opaque origin without Recall cookies or API access; HMR WebSockets are not proxied.</div>
+        </div>
+        ${pv && isHiDpiChromium ? `<div class="preview-hidpi-note" id="pvHiDpiNote"><span><b>HiDPI / mobile emulation (${Math.round((window.devicePixelRatio || 1) * 100)}%):</b> Chromium can clip embedded opaque-origin sandboxed iframes (browser compositor limitation — not relaxed for safety). <b>Open tab</b> above is the recommended full-viewport fallback with the exact same opaque-origin sandbox.</span><button type="button" class="btn sm" id="pvToggleInline">${forceInlinePreview ? 'Hide inline iframe' : 'Show inline iframe anyway'}</button></div>` : ''}
+        ${showInlineFrame ? `<div class="preview-frame-wrap"><iframe id="previewFrame" class="preview-frame" title="Sandboxed session preview" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer" src="${esc(pv.url)}"></iframe></div>` : pv ? '' : `<div class="empty-state"><b>No preview active</b><span>Start a local server inside this session, then select its verified port above. Unrelated localhost services and spoofed output are blocked.</span></div>`}
+      </div>`
     } else if (tab === 'inbox') {
       tabBody = (detail.mail || []).length
         ? detail.mail.map((m) => `<div class="bubble agent" style="width:100%"><div class="meta"><b>From ${esc(m.sender_name || m.sender)}</b><span class="num">${shortTime(m.at)}</span></div><div class="txt">${fmtMd(m.body)}</div><div class="row" style="margin-top:10px;gap:8px"><button class="btn primary t-press t-focus-ring" data-send-mail="${m.id}">Send to session</button><button class="btn t-press t-focus-ring" data-seen-mail="${m.id}">${m.seen ? 'Seen' : 'Mark seen'}</button></div></div>`).join('')
         : '<div class="empty-state"><b>No handoffs yet</b><span>Messages relayed from other sessions appear here.</span></div>'
     } else {
       tabBody = `<div class="bubble agent" style="width:100%">
-        <div class="faint" style="text-transform:uppercase;letter-spacing:0.05em">Project</div><div style="margin-top:2px"><b>${esc(cur.project || 'Unassigned')}</b></div>
+        <div class="faint" style="text-transform:uppercase;letter-spacing:0.05em">Source</div><div style="margin-top:2px"><b>${esc(cur.source)}</b> · ${esc(provenanceText(cur, detail))}</div>
+        <div class="faint" style="text-transform:uppercase;letter-spacing:0.05em;margin-top:12px">Last sync</div><div style="margin-top:2px">${esc(detail.lastSync || state?.lastSync ? relSync(detail.lastSync || state?.lastSync) : 'Never synced')}</div>
+        <div class="faint" style="text-transform:uppercase;letter-spacing:0.05em;margin-top:12px">Origin</div><div style="font-family:var(--mono);font-size:12px;margin-top:2px;overflow-wrap:anywhere">${esc(detail.origin || cur.origin || 'Recall workspace')}</div>
+        <div class="faint" style="text-transform:uppercase;letter-spacing:0.05em;margin-top:12px">Project</div><div style="margin-top:2px"><b>${esc(cur.project || 'Unassigned')}</b></div>
         <div class="faint" style="text-transform:uppercase;letter-spacing:0.05em;margin-top:12px">Folder</div><div style="font-family:var(--mono);font-size:12.5px;margin-top:2px">${esc(detail.folder || '—')}</div>
         <div class="faint" style="text-transform:uppercase;letter-spacing:0.05em;margin-top:12px">Model</div><div style="margin-top:2px">${esc(rt?.model || cur.model || '—')}</div>
-        <div class="faint" style="text-transform:uppercase;letter-spacing:0.05em;margin-top:12px">Runtime</div><div style="margin-top:2px">${esc(rt?.mode || 'indexed')}</div>
         <div class="faint" style="text-transform:uppercase;letter-spacing:0.05em;margin-top:12px">Session ID</div><div class="row between" style="margin-top:2px"><span style="font-family:var(--mono);font-size:12px" class="trunc">${esc(cur.sid)}</span><button class="btn sm t-press t-focus-ring" data-copy-text="${esc(cur.sid)}">Copy</button></div>
       </div>`
     }
@@ -1178,9 +1722,11 @@ function render() {
           <button class="btn primary t-press t-focus-ring" id="newBtn">+ New</button>
         </div>
       </div>
+      <div class="t-conn-banner" data-conn-banner="1" hidden></div>
       <div class="health-strip">
         <span class="pill ${ph.antigravity?.installed ? 'ok' : 'warn'}"><span class="dot ${ph.antigravity?.installed ? 'ok' : 'warn'}"></span>Antigravity${ph.antigravity?.installed ? '' : ' off'}</span>
         <span class="pill ${ph.claude?.loggedIn ? 'ok' : 'warn'}"><span class="dot ${ph.claude?.loggedIn ? 'ok' : 'warn'}"></span>Claude ${ph.claude?.loggedIn ? 'ready' : (ph.claude?.installed ? '· Sign in' : 'off')}</span>
+        <span class="pill ${state?.lastSync ? 'ok' : ''}" title="${esc(state?.lastSync || 'Never synced')}">${esc(relSync(state?.lastSync))}</span>
         <button class="pill toggle t-press t-focus-ring ${autoApprove ? 'ok' : ''}" data-auto-toggle="1" data-auto-compact="1"><span class="dot ${autoApprove ? 'ok' : ''}"></span>${autoApprove ? 'Auto ON' : 'Auto OFF'}</button>
       </div>
       ${renderSideContent()}
@@ -1204,10 +1750,11 @@ function render() {
           ${cur.running ? `<button class="btn t-press t-focus-ring" id="intBtn">Stop</button>` : `<button class="btn primary t-press t-focus-ring" id="startBtn">Start</button>`}
         </div>
       </div>
+      <div class="t-conn-banner" data-conn-banner="1" hidden></div>
       <div class="seg-wrap">
         <div class="t-tabs" role="tablist" aria-label="Session view">
           <span class="t-tabs-pill" aria-hidden="true"></span>
-          ${['live', 'diff', 'inbox', 'info'].map((t) => `<button class="t-tab t-focus-ring" role="tab" aria-selected="${tab === t}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}${t === 'inbox' && cur.unread ? ` <span class="num">(${cur.unread})</span>` : ''}</button>`).join('')}
+          ${['live', 'preview', 'diff', 'inbox', 'info'].map((t) => `<button class="t-tab t-focus-ring" role="tab" aria-selected="${tab === t}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}${t === 'inbox' && cur.unread ? ` <span class="num">(${cur.unread})</span>` : t === 'preview' && detail?.preview?.reachable ? ' <span class="dot ok" aria-hidden="true"></span>' : ''}</button>`).join('')}
         </div>
         <span class="grow"></span>
         <button class="pill toggle t-press t-focus-ring ${autoApprove ? 'ok' : ''}" data-auto-toggle="1" data-auto-compact="1"><span class="dot ${autoApprove ? 'ok' : ''}"></span>${autoApprove ? 'Auto ON' : 'Auto OFF'}</button>
@@ -1217,14 +1764,17 @@ function render() {
       <div class="activity-bar" id="activityBar" ${isBusy ? '' : 'hidden'}><span class="dot pulse"></span><span class="t-think-text trunc" data-text="${esc(rt?.statusDetail || 'Working…')}">${esc(rt?.statusDetail || 'Working…')}</span></div>
       ${(rt?.pendingApprovals || []).length ? `<div class="approval-dock">${rt.pendingApprovals.map((a) => `<div class="row between" style="flex-wrap:wrap;gap:8px"><div class="grow" style="min-width:160px"><b>${esc(a.title)}</b>${a.detail ? `<div class="faint trunc">${esc(a.detail)}</div>` : ''}</div><div class="row" style="flex-wrap:wrap">${(a.options || []).map((o) => `<button class="btn t-press t-focus-ring ${o.kind.includes('allow') ? 'primary' : ''}" data-approve="${esc(cur.sid)}:${esc(a.id)}:${esc(o.optionId)}">${esc(o.name)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}
       <div class="composer">
-        ${(rt?.queue || []).map((txt, i) => `<div class="queue-row t-row-enter"><span class="pill num">#${i + 1}</span><span class="grow trunc">${esc(txt)}</span><button class="btn icon ghost t-press t-press--icon t-focus-ring" style="width:28px;min-height:28px" data-rmq="${i}" aria-label="Remove queued">×</button></div>`).join('')}
-        <textarea id="draft" rows="1" placeholder="${cur.running ? 'Message ' + cur.source + '…' : 'Start & message ' + cur.source + '…'}">${esc(draft)}</textarea>
-        <div class="row between">
-          <div class="row">
-            <button class="btn t-press t-focus-ring" id="skillsBtn">⚡ Skills</button>
-            <button class="btn t-press t-focus-ring" id="hoBtn2">Hand off</button>
+        <div id="skillPickerSlot">${inlineSkill ? renderSkillPickerMarkup() : ''}</div>
+        <div id="queueWrap">${renderQueueMarkup(rt)}</div>
+        <div class="composer-box t-focus-outer">
+          <textarea id="draft" rows="1" aria-autocomplete="list" aria-expanded="${inlineSkill ? 'true' : 'false'}" placeholder="${cur.running ? (isCoarsePointer() ? 'Message ' + cur.source + '… (/ for skills)' : 'Message ' + cur.source + '… (/ for skills, Enter sends)') : 'Start & message ' + cur.source + '…'}">${esc(draft)}</textarea>
+          <div class="row between">
+            <div class="row">
+              <button class="btn sm t-press t-focus-ring" id="skillsBtn">⚡ Skills</button>
+              <button class="btn sm t-press t-focus-ring" id="hoBtn2">Hand off</button>
+            </div>
+            <button class="btn primary t-press t-focus-ring" id="sendBtn">${rt?.status === 'running' || rt?.status === 'starting' ? 'Queue' : 'Send'}</button>
           </div>
-          <button class="btn primary lg t-press t-focus-ring" id="sendBtn">${rt?.status === 'running' ? 'Queue' : 'Send'}</button>
         </div>
       </div>` : `<div class="feed" style="justify-content:center;align-items:center"><div class="empty-state"><b>Select a session</b><span>Monitor, steer, approve tools, and invoke skills across Claude Code and Antigravity.</span></div></div>`}
     </main>
@@ -1257,10 +1807,49 @@ function render() {
     const ta = $('draft')
     const grow = () => { ta.style.height = '44px'; ta.style.height = Math.min(148, ta.scrollHeight) + 'px' }
     grow()
-    ta.oninput = () => { draft = ta.value; grow() }
-    ta.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); $('sendBtn').click() } }
+    ta.oninput = () => {
+      draft = ta.value
+      grow()
+      const trig = matchSlashTrigger(draft, ta.selectionStart)
+      if (trig) {
+        if (!inlineSkill || inlineSkill.mode !== 'slash') {
+          openInlineSkills('slash', trig)
+        } else {
+          inlineSkill.start = trig.start
+          inlineSkill.end = trig.end
+          inlineSkill.query = trig.query
+          inlineSkill.items = rankSkills(trig.query)
+          inlineSkill.index = 0
+          paintSkillPicker()
+        }
+      } else if (inlineSkill?.mode === 'slash') {
+        closeSkillPicker()
+      }
+    }
+    ta.onkeydown = (e) => {
+      if (e.isComposing || e.keyCode === 229) return
+      if (handleSkillPickerKey(e)) return
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault()
+        $('sendBtn').click()
+      } else if (
+        e.key === 'Enter' &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !isCoarsePointer()
+      ) {
+        e.preventDefault()
+        $('sendBtn').click()
+      }
+    }
   }
-  if ($('skillsBtn')) $('skillsBtn').onclick = openSkillsModal
+  if ($('skillsBtn')) $('skillsBtn').onclick = () => {
+    if (inlineSkill?.mode === 'button') closeSkillPicker()
+    else openInlineSkills('button')
+  }
+  if (inlineSkill) paintSkillPicker()
   document.querySelectorAll('[data-auto-toggle]').forEach((b) => b.onclick = toggleAutoApprove)
   if ($('sendBtn')) $('sendBtn').onclick = async () => {
     const text = draft.trim()
@@ -1274,9 +1863,7 @@ function render() {
       scrollFeedBottom()
     } catch (e) { toast(e.message) }
   }
-  document.querySelectorAll('[data-rmq]').forEach((b) => b.onclick = async () => {
-    try { await api('/api/queue/remove', { method: 'POST', body: JSON.stringify({ sid: sel, index: Number(b.dataset.rmq) }) }); await refreshState() } catch (e) { toast(e.message) }
-  })
+  wireQueueRemove()
   document.querySelectorAll('[data-send-mail]').forEach((b) => b.onclick = async () => {
     const m = (detail.mail || []).find((x) => String(x.id) === b.dataset.sendMail)
     if (!m) return
@@ -1292,7 +1879,52 @@ function render() {
   })
   wireApprovalButtons()
   wireCopyButtons()
+  wireDetailState()
   wireFeedScroll()
+  updateConnBanner()
+  document.querySelectorAll('[data-pv-port]').forEach((b) => {
+    b.onclick = () => { if ($('pvPort')) $('pvPort').value = b.dataset.pvPort; previewErr = '' }
+  })
+  if ($('pvRefreshPorts')) $('pvRefreshPorts').onclick = async () => {
+    try {
+      previewErr = ''
+      detail = await api('/api/session/' + encodeURIComponent(sel))
+      render()
+    } catch (e) { toast(e.message) }
+  }
+  if ($('pvStart')) $('pvStart').onclick = async () => {
+    const port = Number($('pvPort')?.value)
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) { shakeEl($('pvPort')); previewErr = 'Enter a port from 1024 to 65535.'; render(); return }
+    try {
+      previewErr = ''
+      const pv = await api('/api/preview/start', { method: 'POST', body: JSON.stringify({ sid: sel, port, label: $('pvLabel')?.value || '' }) })
+      detail.preview = pv
+      toast(pv.reachable ? 'Preview ready on :' + port : 'Preview created (port not responding yet)')
+      render()
+    } catch (e) {
+      previewErr = e.message || 'Could not start preview.'
+      toast(previewErr)
+      render()
+    }
+  }
+  if ($('pvStop')) $('pvStop').onclick = async () => {
+    try {
+      previewErr = ''
+      forceInlinePreview = false
+      await api('/api/preview/stop', { method: 'POST', body: JSON.stringify({ sid: sel }) })
+      detail.preview = null
+      toast('Preview stopped')
+      render()
+    } catch (e) { toast(e.message) }
+  }
+  if ($('pvToggleInline')) $('pvToggleInline').onclick = () => {
+    forceInlinePreview = !forceInlinePreview
+    render()
+  }
+  if ($('pvReload')) $('pvReload').onclick = () => {
+    const fr = $('previewFrame')
+    if (fr) fr.src = fr.src
+  }
   const shouldAnimateTab = tabAnim
   tabAnim = false
   requestAnimationFrame(() => syncTabPill(shouldAnimateTab))
@@ -1302,6 +1934,18 @@ function render() {
   }
 }
 
+window.addEventListener('online', () => {
+  if (authed) {
+    connectEvents()
+    refreshState()
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && authed) {
+    if (!connected) connectEvents()
+    refreshState()
+  }
+})
 refreshState().then(() => { if (authed) connectEvents() }).catch(() => {})
 </script>
 </body>

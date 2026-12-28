@@ -3,7 +3,7 @@
 const label = (key, text) => '<label for="' + key + '">' + esc(text) + '</label>'
 const para = (text) => '<p class="desc wrap">' + esc(text) + '</p>'
 const pick = (key, text, pairs, value) =>
-  label(key, text) + '<select class="field" id="' + key + '">' + options(pairs, value) + '</select>'
+  label(key, text) + '<select class="field t-select" id="' + key + '">' + options(pairs, value) + '</select>'
 const input = (key, text, value = '', hint = '') =>
   label(key, text) +
   '<input class="field" id="' +
@@ -60,7 +60,7 @@ async function contextText(sid) {
     .slice(0, 16000)
 }
 const rank = (s) =>
-  (live(s.sid) ? 4 : 0) +
+  (isRunning(s.sid) ? 4 : 0) +
   (panes.includes(s.sid) ? 2 : 0) +
   (s.project && s.project === byId(active)?.project ? 1 : 0)
 async function handoff(id, to) {
@@ -146,7 +146,7 @@ function chooser(picker = false) {
             'open:' + s.sid,
             logo(idx(s)),
             s.title,
-            name(s) + ' · ' + base(s.project) + (live(s.sid) ? ' · Running' : ''),
+            name(s) + ' · ' + base(s.project) + (isRunning(s.sid) ? ' · Running' : ''),
           ),
         )
         .join('')
@@ -169,6 +169,214 @@ function chooser(picker = false) {
     }
   }
 }
+function preloadSkills() {
+  if (installedSkills.length) return Promise.resolve(installedSkills)
+  if (skillsPromise) return skillsPromise
+  skillsPromise = call('skills')
+    .then((list) => {
+      installedSkills = Array.isArray(list) ? list : []
+      if (inlineSkill) {
+        inlineSkill.items = buildSkillCandidates(inlineSkill.sid, inlineSkill.query)
+        inlineSkill.index = Math.min(inlineSkill.index, Math.max(0, inlineSkill.items.length - 1))
+        updateSkillPickerDOM(inlineSkill.sid)
+      }
+      return installedSkills
+    })
+    .catch(() => [])
+    .finally(() => {
+      skillsPromise = null
+    })
+  return skillsPromise
+}
+
+function matchSlashTrigger(text, caret) {
+  const pos = typeof caret === 'number' ? caret : text.length
+  const before = text.slice(0, pos)
+  const m = before.match(/(?:^|\s)(\/([a-zA-Z0-9._:-]*))$/)
+  if (!m) return null
+  const token = m[1]
+  return { start: pos - token.length, end: pos, query: m[2] || '' }
+}
+
+function buildSkillCandidates(sid, rawQuery) {
+  const q = String(rawQuery || '').trim().toLowerCase()
+  const d = details.get(sid)
+  const seen = new Set()
+  const pool = []
+  for (const name of d?.skills || []) {
+    const key = String(name || '').toLowerCase()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    pool.push({ name, description: 'Used in this session', sources: ['session'], pinned: true })
+  }
+  for (const sk of installedSkills) {
+    const key = String(sk?.name || '').toLowerCase()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    pool.push({
+      name: sk.name,
+      description: sk.description || '',
+      sources: Array.isArray(sk.sources) ? sk.sources : [],
+      pinned: false,
+    })
+  }
+  const scored = []
+  for (const sk of pool) {
+    const n = sk.name.toLowerCase()
+    const desc = (sk.description || '').toLowerCase()
+    if (!q) {
+      scored.push({ sk, score: sk.pinned ? 0 : 1 })
+    } else if (n === q) {
+      scored.push({ sk, score: 0 })
+    } else if (n.startsWith(q)) {
+      scored.push({ sk, score: 1 + (sk.pinned ? -0.2 : 0) })
+    } else if (n.includes(q)) {
+      scored.push({ sk, score: 2 })
+    } else if (desc.includes(q)) {
+      scored.push({ sk, score: 3 })
+    }
+  }
+  scored.sort((a, b) => a.score - b.score || a.sk.name.localeCompare(b.sk.name))
+  return scored.slice(0, 30).map((x) => x.sk)
+}
+
+function skillPickerHTML(sid) {
+  if (!inlineSkill || inlineSkill.sid !== sid) return ''
+  const items = inlineSkill.items || []
+  const isBtn = inlineSkill.mode === 'button'
+  const loading = Boolean(skillsPromise) && !installedSkills.length
+  const rows = items.length
+    ? items
+        .map((sk, i) => {
+          const activeCls = i === inlineSkill.index ? ' is-active' : ''
+          const srcLabel = (sk.sources || []).join(' · ')
+          return (
+            `<button type="button" role="option" aria-selected="${i === inlineSkill.index ? 'true' : 'false'}" ` +
+            `id="sp-opt-${i}" class="skill-picker-item t-focus-ring${activeCls}" data-pick-skill="${esc(sk.name)}" data-pick-idx="${i}">` +
+            `<span class="grow"><b>/${esc(sk.name)}</b>` +
+            (sk.description ? `<small class="truncate">${esc(sk.description)}</small>` : '') +
+            `</span>` +
+            (srcLabel ? `<span class="pill">${esc(srcLabel)}</span>` : '') +
+            `</button>`
+          )
+        })
+        .join('')
+    : `<div class="skill-picker-empty">${loading ? 'Loading skills…' : 'No matching skills.'}</div>`
+  const searchBar = isBtn
+    ? `<div class="skill-picker-search">${I('Search', 14, 'sub')}` +
+      `<input id="chosen" type="text" placeholder="Search or type a skill name…" value="${esc(inlineSkill.query)}" autocomplete="off" />` +
+      `${primary('saveSkill:' + sid, 'Save')}</div>`
+    : ''
+  return (
+    `<div class="skill-picker" data-skill-picker="${esc(sid)}">` +
+    `<div class="skill-picker-head between"><span>Skills</span>${icon('closeSkillPicker', 'X', 'Close skills', 13)}</div>` +
+    searchBar +
+    `<div class="skill-picker-list" role="listbox" aria-label="Skills">${rows}</div>` +
+    `<div class="skill-picker-foot"><span><kbd>↑↓</kbd> Navigate · <kbd>Enter</kbd> Insert · <kbd>Esc</kbd> Close</span>` +
+    `<span>${items.length} ${items.length === 1 ? 'match' : 'matches'}</span></div>` +
+    `</div>`
+  )
+}
+
+function updateSkillPickerDOM(sid) {
+  const slot = $('skill-picker-slot-' + sid)
+  const ta = $('draft-' + sid)
+  if (ta) ta.setAttribute('aria-expanded', inlineSkill?.sid === sid ? 'true' : 'false')
+  if (!slot) return
+  const activeId = document.activeElement?.id
+  const keepChosen = activeId === 'chosen'
+  const cStart = keepChosen ? $('chosen').selectionStart : null
+  const cEnd = keepChosen ? $('chosen').selectionEnd : null
+  slot.innerHTML = inlineSkill?.sid === sid ? skillPickerHTML(sid) : ''
+  if (keepChosen && $('chosen')) {
+    $('chosen').focus({ preventScroll: true })
+    if (cStart != null) $('chosen').setSelectionRange(cStart, cEnd)
+  }
+  const activeOpt = slot.querySelector('.skill-picker-item.is-active')
+  if (activeOpt && ta) ta.setAttribute('aria-activedescendant', activeOpt.id)
+  else if (ta) ta.removeAttribute('aria-activedescendant')
+}
+
+function updateSkillPickerActive(sid) {
+  const slot = $('skill-picker-slot-' + sid)
+  if (!slot || !inlineSkill) return
+  const opts = slot.querySelectorAll('.skill-picker-item')
+  opts.forEach((el, i) => {
+    const on = i === inlineSkill.index
+    el.classList.toggle('is-active', on)
+    el.setAttribute('aria-selected', on ? 'true' : 'false')
+    if (on) {
+      el.scrollIntoView({ block: 'nearest' })
+      const ta = $('draft-' + sid)
+      if (ta) ta.setAttribute('aria-activedescendant', el.id)
+    }
+  })
+}
+
+function closeSkillPicker() {
+  if (!inlineSkill) return
+  const sid = inlineSkill.sid
+  inlineSkill = null
+  updateSkillPickerDOM(sid)
+}
+
+function openInlineSkillPicker(sid, mode = 'slash', range = null) {
+  if (inlineSkill && inlineSkill.sid !== sid) closeSkillPicker()
+  const ta = $('draft-' + sid)
+  const query = range ? range.query : ''
+  inlineSkill = {
+    sid,
+    mode,
+    start: range ? range.start : ta?.selectionStart ?? (drafts.get(sid) || '').length,
+    end: range ? range.end : ta?.selectionEnd ?? (drafts.get(sid) || '').length,
+    query,
+    index: 0,
+    items: buildSkillCandidates(sid, query),
+  }
+  updateSkillPickerDOM(sid)
+  preloadSkills()
+  if (mode === 'button') $('chosen')?.focus()
+}
+
+function applySkillChoice(sid, skillName) {
+  const ta = $('draft-' + sid)
+  const cur = ta ? ta.value : drafts.get(sid) || ''
+  const insertion = '/' + skillName + ' '
+  let next = cur
+  let caret = cur.length
+  if (inlineSkill && inlineSkill.sid === sid && inlineSkill.mode === 'slash') {
+    const start = Math.max(0, Math.min(inlineSkill.start, cur.length))
+    const end = Math.max(start, Math.min(inlineSkill.end, cur.length))
+    next = cur.slice(0, start) + insertion + cur.slice(end)
+    caret = start + insertion.length
+  } else {
+    const start = ta?.selectionStart ?? cur.length
+    const end = ta?.selectionEnd ?? cur.length
+    const needSpace = start > 0 && !/\s/.test(cur[start - 1]) ? ' ' : ''
+    next = cur.slice(0, start) + needSpace + insertion + cur.slice(end)
+    caret = start + needSpace.length + insertion.length
+  }
+  drafts.set(sid, next)
+  inlineSkill = null
+  updateSkillPickerDOM(sid)
+  if (ta) {
+    ta.value = next
+    grow(ta)
+    ta.focus({ preventScroll: true })
+    ta.setSelectionRange(caret, caret)
+    fit()
+  }
+  call('skill', { sid, value: skillName }).catch(() => {})
+}
+
+function isCoarsePointer() {
+  try {
+    return window.matchMedia('(pointer: coarse)').matches
+  } catch {
+    return false
+  }
+}
+
 async function act(a) {
   const [type, id, k] = a.split(':'),
     s = byId(id),
@@ -220,8 +428,9 @@ async function act(a) {
           input('roomName', 'Session name', '', 'Optional') +
           pick('refSession', 'Connect context from existing session (optional)', refOpts, '') +
           '<label class="checkbox" style="padding:10px 0"><input type="checkbox" id="useWorktree"><span class="grow">Isolate in Git worktree<small class="block">Keep parallel Claude &amp; Antigravity edits on separate branches</small></span></label>' +
+          '<label class="checkbox" style="padding:6px 0 10px"><input type="checkbox" id="useRawPty"><span class="grow">Open in raw Terminal (PTY)<small class="block">Bypass structured live Chat for Claude Code / Antigravity</small></span></label>' +
           para(
-            'Always starts a brand-new isolated session. Connecting a reference session only attaches its context into your inbox — it never reuses or overwrites that session.',
+            'Always starts a brand-new isolated session. Antigravity and Claude Code open directly in live Chat by default. Connecting a reference session only attaches its context into your inbox — it never reuses or overwrites that session.',
           ),
         cancel + primary('create', 'Start session'),
       )
@@ -231,14 +440,29 @@ async function act(a) {
         folder = $('newProject')?.value || '',
         title = $('roomName').value,
         refSid = $('refSession')?.value || '',
-        worktree = Boolean($('useWorktree')?.checked)
+        worktree = Boolean($('useWorktree')?.checked),
+        rawPty = Boolean($('useRawPty')?.checked)
       dlg.close()
-      await launch({ source, folder, title, worktree, isolated: !folder })
-      if (refSid && active && active !== refSid) {
+      let newSid = ''
+      if ((source === 'antigravity' || source === 'claude') && !rawPty) {
+        const r = await call('providerCreate', { source, folder, title, worktree, isolated: !folder })
+        if (!r) return
+        newSid = r.sid
+        providerRuns.set(r.sid, r.runtime)
+        tabs.set(r.sid, 'Chat')
+        providerStickBottom.set(r.sid, true)
+        if (!panes.includes(r.sid) && panes.length === size && size < 3) size++
+        await openSession(r.sid, 'Chat')
+        $('draft-' + r.sid)?.focus()
+      } else {
+        await launch({ source, folder, title, worktree, isolated: !folder })
+        newSid = active
+      }
+      if (refSid && newSid && newSid !== refSid) {
         try {
           const ctx = await contextText(refSid)
           if (ctx) {
-            await call('handoff', { sid: refSid, target: active, body: ctx })
+            await call('handoff', { sid: refSid, target: newSid, body: ctx })
             toast('Context attached to new session inbox')
             await refresh()
           }
@@ -253,12 +477,25 @@ async function act(a) {
           para(
             s.source === 'recall'
               ? 'Ask questions about indexed history on this computer.'
-              : (s.native ? 'Resume this conversation.' : 'Start a fresh process in this workspace.') +
+              : (s.native ? 'Resume this conversation in live Chat or raw Terminal.' : 'Start a fresh session in this workspace.') +
                   ' Only open trusted folders. This CLI may send data to its provider.',
           ) +
           para(s.folder || ''),
-        cancel + primary('launch:' + id, s.native ? 'Resume' : 'Start'),
+        cancel +
+          (supportsChatProvider(s) ? B('launchChat:' + id, 'Resume in Chat', 'ctrl') : '') +
+          primary('launch:' + id, s.native ? 'Resume' : 'Start'),
       )
+    case 'launchChat': {
+      dlg.close()
+      const snap = await call('providerStart', { sid: id })
+      if (snap) providerRuns.set(id, snap)
+      tabs.set(id, 'Chat')
+      providerStickBottom.set(id, true)
+      if (!panes.includes(id) && panes.length === size && size < 3) size++
+      await openSession(id, 'Chat')
+      $('draft-' + id)?.focus()
+      return
+    }
     case 'launch':
       dlg.close()
       return launch({ sid: id })
@@ -275,10 +512,52 @@ async function act(a) {
       toast('Sources saved')
       return refresh()
     }
+    case 'chatgptImport':
+      return modal(
+        'Import from ChatGPT',
+        '<div class="cg-section">' +
+          '<h3>Conversation history</h3>' +
+          para(
+            'The installed ChatGPT Windows app offers no supported local API or automatic sync for consumer chat history, and Recall never reads browser cookies, session stores, or credentials. Per OpenAI’s export guide (help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data), self-service Export is NOT available for ChatGPT Business, Enterprise, or Healthcare workspaces — contact your workspace owner about organization-managed access. Eligible personal plans can export via Settings → Data controls → Export data, then import the ZIP or conversations.json below.',
+          ) +
+          '<div class="flex" style="margin-top:10px;flex-wrap:wrap">' +
+          primary('import:chatgpt', I('FolderOpen', 14) + 'Import history (.zip / .json)') +
+          B('folder:chatgpt', I('Folder', 14) + 'Watch export folder', 'ctrl') +
+          '</div>' +
+          '</div>' +
+          '<div class="cg-section">' +
+          '<h3>Saved memories</h3>' +
+          para(
+            'OpenAI’s self-service export guide does not confirm that saved memories are included in data exports (third-party guides report they are excluded; verify any archive you receive). To keep saved memories reliably in Recall, open ChatGPT → Settings → Personalization → Memory (Manage memories), copy them, and paste below or load a .txt / .md / .json file. Recall stores them separately as "ChatGPT Saved Memories (Manual Import)" and redacts common secret patterns.',
+          ) +
+          '<textarea class="field" rows="6" id="cgMemoryText" maxlength="131072" placeholder="- Prefers concise TypeScript examples&#10;- Works on Windows PowerShell 5.1"></textarea>' +
+          '<div class="flex" style="margin-top:10px;flex-wrap:wrap">' +
+          B('pickChatgptMemory', I('FileText', 14) + 'Load file', 'ctrl') +
+          primary('saveChatgptMemory', I('Plus', 14) + 'Import saved memories') +
+          '</div>' +
+          '</div>',
+        cancel,
+      )
+    case 'pickChatgptMemory': {
+      const picked = await call('pickMemoryFile')
+      if (picked && $('cgMemoryText')) {
+        $('cgMemoryText').value = picked.text
+        toast('Loaded ' + picked.name + ' — review and click Import saved memories')
+      }
+      return
+    }
+    case 'saveChatgptMemory': {
+      const text = $('cgMemoryText')?.value || ''
+      const res = await call('importChatgptMemories', { text })
+      dlg.close()
+      toast('Imported ' + fmt(res.count) + ' saved ' + (res.count === 1 ? 'memory' : 'memories'))
+      return refresh()
+    }
     case 'import':
     case 'folder': {
       const selected = Array.from(document.querySelectorAll('input[name=source]:checked'), (x) => x.value)
       if (await call('pick', { source: id || $('kind').value, folder: type === 'folder' })) {
+        if (dlg.open && id === 'chatgpt') dlg.close()
         await refresh()
         document
           .querySelectorAll('input[name=source]')
@@ -307,22 +586,48 @@ async function act(a) {
       await call('sync')
       toast('Sync started')
       return refresh()
+    case 'toggleProject': {
+      const proj = projects[Number(id)]
+      if (!proj) return
+      if (expandedProjects.has(proj)) expandedProjects.delete(proj)
+      else expandedProjects.add(proj)
+      try { localStorage.setItem('recall.expandedProjects', JSON.stringify([...expandedProjects])) } catch {}
+      return render()
+    }
+    case 'copySid':
+      return copy(id)
+    case 'clearScope':
+      dlg.close()
+      scope = ''
+      page = 'sessions'
+      tool = ''
+      archive = false
+      return refresh()
     case 'projects':
       return modal(
         'Projects',
-        list(
-          projects
-            .map(
-              (p, i) =>
-                '<div class="between">' +
-                item('project:' + i, 'FolderGit2', base(p), p) +
-                icon('pin:' + i, data.pins.includes(p) ? 'PinOff' : 'Pin', 'Toggle pin') +
-                icon('wiki:' + i, 'BookOpen', 'Export Markdown') +
-                '</div>',
-            )
-            .join(''),
-          'Assign a project in session details to pin it.',
-        ),
+        '<div class="between" style="margin-bottom:10px"><small>' +
+          fmt(projects.length) +
+          ' projects · ' +
+          fmt(data.pins.length) +
+          ' pinned</small>' +
+          B('clearScope', 'Show all sessions', 'ctrl mini') +
+          '</div>' +
+          list(
+            projects
+              .map((p, i) => {
+                const cnt = data.sessions.filter((s) => !s.archived && s.project === p).length
+                return (
+                  '<div class="between">' +
+                  item('project:' + i, 'FolderGit2', base(p) + ' (' + fmt(cnt) + ')', p) +
+                  icon('pin:' + i, data.pins.includes(p) ? 'PinOff' : 'Pin', 'Toggle pin') +
+                  icon('wiki:' + i, 'BookOpen', 'Export Markdown') +
+                  '</div>'
+                )
+              })
+              .join(''),
+            'Assign a project in session details to pin it.',
+          ),
       )
     case 'project':
       dlg.close()
@@ -357,8 +662,14 @@ async function act(a) {
       active = panes[0] || ''
       return refresh()
     case 'together': {
-      const running = [...terms.keys()]
-        .filter((x) => live(x) && (!scope || byId(x).project === scope) && (!tool || byId(x).source === tool))
+      const ids = [
+        ...new Set([
+          ...terms.keys(),
+          ...[...providerRuns.entries()].filter(([, r]) => r?.active).map(([sid]) => sid),
+        ]),
+      ]
+      const running = ids
+        .filter((x) => isRunning(x) && byId(x) && (!scope || byId(x).project === scope) && (!tool || byId(x).source === tool))
         .slice(0, 3)
       if (!running.length) return toast('No matching sessions are running')
       panes = running
@@ -366,7 +677,7 @@ async function act(a) {
       size = panes.length
       for (const x of panes) {
         reviews.delete(x)
-        tabs.set(x, 'Terminal')
+        tabs.set(x, live(x) ? 'Terminal' : 'Chat')
       }
       return navigate('workspace')
     }
@@ -380,7 +691,7 @@ async function act(a) {
             item('pinSess:' + id, s.pinned ? 'PinOff' : 'Pin', s.pinned ? 'Unpin session' : 'Pin session') +
             item('context:' + id, 'Layers', 'Review context') +
             item('assign:' + id, 'Folder', 'Assign project') +
-            (live(id)
+            (isRunning(id)
               ? item('stop:' + id, 'CircleStop', 'Stop process')
               : canRun(s)
                 ? item('resume:' + id, 'Play', s.native ? 'Resume session' : 'Start process')
@@ -397,19 +708,30 @@ async function act(a) {
       panes = [id]
       return openSession(id)
     case 'interrupt':
-      api.term('write', t.key, '\x03')
+      if (providerActive(id) && !live(id)) {
+        await call('providerInterrupt', { sid: id })
+        toast('Interrupt sent')
+        return
+      }
+      if (t) api.term('write', t.key, '\x03')
       return
     case 'stop':
       return modal(
         'Stop this process?',
-        para('Unsaved work in the terminal may be lost. Your saved history and inbox stay here.'),
+        para('Unsaved work in the active session may be lost. Your saved history and inbox stay here.'),
         cancel + primary('end:' + id, 'Stop process'),
       )
-    case 'end':
+    case 'end': {
+      if (providerActive(id)) {
+        await call('providerStop', { sid: id }).catch(() => {})
+        const snap = await call('providerSnapshot', { sid: id }).catch(() => null)
+        if (snap) providerRuns.set(id, snap)
+      }
       dispose(id)
       tabs.set(id, 'Chat')
       dlg.close()
       return refresh()
+    }
     case 'archive':
       return change('archive', { sid: id, value: !s.archived })
     case 'forget':
@@ -421,10 +743,11 @@ async function act(a) {
         cancel + primary('erase:' + id, 'Forget'),
       )
     case 'erase': {
-      if (live(id)) throw Error('Stop the process first.')
+      if (isRunning(id)) throw Error('Stop the process first.')
       await call('forget', { sid: id })
       dispose(id)
-      for (const m of [details, offsets, reviews, notes, tabs, drafts]) m.delete(id)
+      providerRuns.delete(id)
+      for (const m of [details, offsets, reviews, notes, tabs, drafts, providerPrevCounts, providerStickBottom]) m.delete(id)
       dlg.close()
       return refresh()
     }
@@ -453,6 +776,14 @@ async function act(a) {
     case 'queue': {
       const text = (drafts.get(id) || '').trim()
       if (!text) throw Error('Enter a message first.')
+      if (providerActive(id) && !live(id)) {
+        const res = await call('providerSend', { sid: id, text, queueIfBusy: true })
+        drafts.delete(id)
+        const snap = await call('providerSnapshot', { sid: id }).catch(() => null)
+        if (snap) providerRuns.set(id, snap)
+        toast(res?.queued ? 'Queued follow-up #' + res.position : 'Sent to ' + name(s))
+        return render()
+      }
       const listQ = queues.get(id) || []
       listQ.push(text)
       queues.set(id, listQ)
@@ -461,11 +792,33 @@ async function act(a) {
       return render()
     }
     case 'dropQueued': {
+      if (providerActive(id) && !live(id)) {
+        await call('providerQueueRemove', { sid: id, index: Number(k) })
+        const snap = await call('providerSnapshot', { sid: id }).catch(() => null)
+        if (snap) providerRuns.set(id, snap)
+        return updateProviderPaneDOM(id)
+      }
       const listQ = queues.get(id) || []
       listQ.splice(Number(k), 1)
       if (listQ.length) queues.set(id, listQ)
       else queues.delete(id)
       return render()
+    }
+    case 'approve': {
+      const [, apSid, apId, ...optParts] = a.split(':')
+      const optId = optParts.join(':')
+      await call('providerApproval', { sid: apSid, id: apId, optionId: optId })
+      const snap = await call('providerSnapshot', { sid: apSid }).catch(() => null)
+      if (snap) providerRuns.set(apSid, snap)
+      toast('Sent response')
+      return render()
+    }
+    case 'jumpLatest': {
+      providerStickBottom.set(id, true)
+      const th = $('thread-' + id)
+      if (th) th.scrollTop = th.scrollHeight
+      th?.querySelector('.jump-latest')?.remove()
+      return
     }
     case 'runQueued': {
       const listQ = queues.get(id) || []
@@ -503,7 +856,26 @@ async function act(a) {
       return copy(d.mail.find((m) => m.id === Number(k)).body)
     case 'sendMail': {
       const mail = d.mail.find((m) => m.id === Number(k))
-      if (!mail || !live(id)) throw Error('This process has stopped.')
+      if (!mail) return
+      if (!live(id) && (providerActive(id) || supportsChatProvider(s))) {
+        if (sending.has(id)) return
+        sending.add(id)
+        try {
+          await call('providerSend', { sid: id, text: mail.body, queueIfBusy: true })
+          const snap = await call('providerSnapshot', { sid: id }).catch(() => null)
+          if (snap) providerRuns.set(id, snap)
+          reviews.delete(id)
+          tabs.set(id, 'Chat')
+          providerStickBottom.set(id, true)
+          active = id
+          render()
+          toast('Sent to ' + name(s))
+        } finally {
+          sending.delete(id)
+        }
+        return
+      }
+      if (!live(id)) throw Error('This process has stopped.')
       if (sending.has(id)) return
       sending.add(id)
       try {
@@ -578,44 +950,26 @@ async function act(a) {
       toast('Copied ' + res.name + ' to ' + k)
       return render()
     }
-    case 'skill':
-      if (!installedSkills.length) {
-        try {
-          installedSkills = await call('skills')
-        } catch {}
-      }
-      return modal(
-        'Session skill',
-        input('chosen', 'Skill name', d.chosen || d.skills[0] || '') +
-          (d.skills.length
-            ? '<small class="block">Used in this session</small>' +
-              d.skills.map((v, i) => item('choose:' + id + ':' + i, 'Zap', v)).join('')
-            : '') +
-          (installedSkills.length
-            ? '<small class="block">Available across Claude & Antigravity</small>' +
-              installedSkills
-                .slice(0, 40)
-                .map((sk) =>
-                  item('chooseAny:' + id + ':' + encodeURIComponent(sk.name), 'Sparkles', sk.name, sk.sources.join(' · ')),
-                )
-                .join('')
-            : '') +
-          para(
-            'Save a preference or insert the skill name into your draft. The CLI controls which skills run.',
-          ),
-        cancel + B('use:' + id, 'Insert in draft', 'ctrl') + primary('saveSkill:' + id, 'Save'),
-      )
+    case 'closeSkillPicker':
+      return closeSkillPicker()
+    case 'skill': {
+      if (inlineSkill?.sid === id && inlineSkill.mode === 'button') return closeSkillPicker()
+      return openInlineSkillPicker(id, 'button')
+    }
     case 'choose':
-      $('chosen').value = d.skills[k]
+      if ($('chosen')) $('chosen').value = d.skills[k]
       return
     case 'chooseAny':
-      $('chosen').value = decodeURIComponent(k)
+      if ($('chosen')) $('chosen').value = decodeURIComponent(k)
       return
     case 'saveSkill':
     case 'use': {
-      const value = $('chosen').value.trim()
+      const value = ($('chosen')?.value || inlineSkill?.query || '').trim()
+      if (!value) throw Error('Enter a skill name.')
       await change('skill', { sid: id, value })
-      if (type === 'use' && value) addText(id, 'Use the ' + value + ' skill.')
+      closeSkillPicker()
+      if (type === 'use') addText(id, '/' + value + ' ')
+      else toast('Saved default skill: ' + value)
       return
     }
     case 'context':
@@ -649,6 +1003,17 @@ async function act(a) {
       field.focus()
       return
     }
+    case 'zoomMedia': {
+      const mKey = id + ':' + k
+      const src = mediaUrlCache.get(mKey)
+      if (!src || src === 'ERR') return toast('Image unavailable')
+      return modal('Image preview', `<div class="media-lightbox"><img src="${esc(src)}" alt="Expanded streamed image" /></div>`, cancel)
+    }
+    case 'stopPreview': {
+      remoteInfo = await call('previewStop', { sid: id })
+      toast('Preview stopped')
+      return render()
+    }
     case 'rcStart': {
       const mode = $('rcMode')?.value || 'local'
       toast(mode === 'tunnel' ? 'Starting Cloudflare HTTPS tunnel…' : 'Starting Remote Control…')
@@ -667,6 +1032,27 @@ async function act(a) {
     case 'rcRotate':
       remoteInfo = await call('remoteRotate')
       toast('Token rotated · previous clients disconnected')
+      return render()
+    case 'rcReconnect':
+      toast('Reconnecting Cloudflare tunnel…')
+      remoteInfo = await call('remoteReconnect')
+      toast('Tunnel state: ' + (remoteInfo.tunnelState || 'reconnecting'))
+      return render()
+    case 'rcSaveCfg': {
+      remoteInfo = await call('remoteUpdateConfig', {
+        tunnelMode: $('rcTunnelMode')?.value || 'quick',
+        protocol: $('rcProto')?.value || 'http2',
+        namedHostname: $('rcNamedHost')?.value || '',
+        namedToken: $('rcNamedTok')?.value || '',
+        stayAwake: Boolean($('rcStayAwake')?.checked),
+        autoStart: Boolean($('rcAutoStart')?.checked),
+      })
+      toast('Tunnel settings saved')
+      return render()
+    }
+    case 'rcClearNamedTok':
+      remoteInfo = await call('remoteUpdateConfig', { clearNamedToken: true })
+      toast('Saved tunnel token cleared')
       return render()
     case 'refreshHealth':
       providerHealth = await call('providerHealth', { force: true })
@@ -706,7 +1092,7 @@ async function act(a) {
           startIfStopped: canRun(byId(target)),
         })
         dlg.close()
-        if (!panes.includes(target)) await openSession(target, 'Terminal', true)
+        if (!panes.includes(target)) await openSession(target, live(target) ? 'Terminal' : 'Chat', true)
         else await refresh()
         toast('Sent directly to ' + cleanTitle(byId(target).title).slice(0, 38))
       } finally {
@@ -746,30 +1132,109 @@ async function act(a) {
     case 'send': {
       if (sending.has(id)) return
       const text = drafts.get(id) || ''
-      if (!live(id) && canRun(s)) return act('resume:' + id)
-      if (!text.trim()) throw Error('Enter a message first.')
-      if (!live(id)) return copy(text)
-      sending.add(id)
-      try {
-        await call('prompt', { key: t.key, text })
-        if (drafts.get(id) === text) drafts.delete(id)
-        tabs.set(id, 'Terminal')
-        active = id
-        render()
-      } finally {
-        sending.delete(id)
+      if (live(id)) {
+        if (!text.trim()) throw Error('Enter a message first.')
+        sending.add(id)
+        try {
+          await call('prompt', { key: t.key, text })
+          if (drafts.get(id) === text) drafts.delete(id)
+          tabs.set(id, 'Terminal')
+          active = id
+          render()
+        } finally {
+          sending.delete(id)
+        }
+        return
       }
-      return
+      if (providerActive(id) || supportsChatProvider(s)) {
+        if (!text.trim()) throw Error('Enter a message first.')
+        sending.add(id)
+        try {
+          providerStickBottom.set(id, true)
+          const res = await call('providerSend', { sid: id, text, queueIfBusy: true })
+          if (drafts.get(id) === text) drafts.delete(id)
+          const snap = await call('providerSnapshot', { sid: id }).catch(() => null)
+          if (snap) providerRuns.set(id, snap)
+          tabs.set(id, 'Chat')
+          active = id
+          render()
+          if (res?.queued) toast('Queued follow-up #' + res.position)
+        } finally {
+          sending.delete(id)
+        }
+        return
+      }
+      if (canRun(s)) return act('resume:' + id)
+      if (!text.trim()) throw Error('Enter a message first.')
+      return copy(text)
     }
     default:
       throw Error('Unknown action')
   }
 }
 const invoke = (a) => act(a).catch(fail)
+document.addEventListener('pointerdown', (e) => {
+  const opt = e.target.closest('[data-pick-skill]')
+  if (opt) e.preventDefault()
+})
 document.addEventListener('click', (e) => {
+  const copyLive = e.target.closest('[data-copy-live]')
+  if (copyLive) {
+    call('copy', { text: copyLive.dataset.copyLive || '' })
+      .then(() => toast('Copied'))
+      .catch(fail)
+    return
+  }
+  const copyCode = e.target.closest('[data-copy-code]')
+  if (copyCode) {
+    const codeText = copyCode.closest('.md-code')?.querySelector('code')?.textContent || ''
+    call('copy', { text: codeText })
+      .then(() => {
+        copyCode.textContent = 'Copied'
+        copyCode.classList.add('copied')
+        setTimeout(() => {
+          copyCode.textContent = 'Copy'
+          copyCode.classList.remove('copied')
+        }, 1500)
+      })
+      .catch(fail)
+    return
+  }
+  const pickOpt = e.target.closest('[data-pick-skill]')
+  if (pickOpt && inlineSkill) {
+    applySkillChoice(inlineSkill.sid, pickOpt.dataset.pickSkill)
+    return
+  }
+  if (inlineSkill && !e.target.closest('.skill-picker') && !e.target.closest('[data-do^="skill:"]') && !e.target.closest('[id^="draft-"]')) {
+    closeSkillPicker()
+  }
   const action = e.target.closest('[data-do]')?.dataset.do
   if (action) invoke(action)
 })
+document.addEventListener(
+  'toggle',
+  (e) => {
+    const det = e.target
+    if (det?.matches?.('details[data-detail-key]')) {
+      const key = det.dataset.detailKey
+      if (det.open) openProviderDetails.add(key)
+      else openProviderDetails.delete(key)
+    }
+  },
+  true,
+)
+document.addEventListener(
+  'scroll',
+  (e) => {
+    const th = e.target
+    if (!th?.id?.startsWith?.('thread-')) return
+    const sid = th.id.slice(7)
+    const nearBottom = th.scrollHeight - th.scrollTop - th.clientHeight < 120
+    providerStickBottom.set(sid, nearBottom)
+    if (nearBottom) th.querySelector('.jump-latest')?.remove()
+  },
+  true,
+)
 document.addEventListener('focusin', (e) => {
   const pane = e.target.closest('[data-pane]')
   if (pane) selectPane(pane.dataset.pane)
@@ -777,9 +1242,32 @@ document.addEventListener('focusin', (e) => {
 document.addEventListener('input', (e) => {
   const { id, value } = e.target
   if (id.startsWith('draft-')) {
-    drafts.set(id.slice(6), value)
+    const sid = id.slice(6)
+    drafts.set(sid, value)
     grow(e.target)
     fit()
+    const trig = matchSlashTrigger(value, e.target.selectionStart)
+    if (trig) {
+      if (!inlineSkill || inlineSkill.sid !== sid || inlineSkill.mode !== 'slash') {
+        openInlineSkillPicker(sid, 'slash', trig)
+      } else {
+        inlineSkill.start = trig.start
+        inlineSkill.end = trig.end
+        inlineSkill.query = trig.query
+        inlineSkill.items = buildSkillCandidates(sid, trig.query)
+        inlineSkill.index = 0
+        updateSkillPickerDOM(sid)
+      }
+    } else if (inlineSkill?.sid === sid && inlineSkill.mode === 'slash') {
+      closeSkillPicker()
+    }
+  }
+  if (id === 'chosen' && inlineSkill) {
+    inlineSkill.query = value
+    inlineSkill.items = buildSkillCandidates(inlineSkill.sid, value)
+    inlineSkill.index = 0
+    updateSkillPickerDOM(inlineSkill.sid)
+    return
   }
   if (id.startsWith('notes-')) notes.set(id.slice(6), value)
   if (id === 'skillQuery') {
@@ -806,15 +1294,61 @@ document.addEventListener('change', (e) => {
 document.addEventListener(
   'keydown',
   (e) => {
-    if (!data || data.sources === null || dlg.open || e.isComposing) return
+    if (!data || data.sources === null || dlg.open || e.isComposing || e.keyCode === 229) return
     const id = e.target.id
+    // Inline slash-triggered skill picker keyboard controls (works from draft or #chosen).
+    if (inlineSkill && (id === 'draft-' + inlineSkill.sid || id === 'chosen')) {
+      const items = inlineSkill.items || []
+      if (e.key === 'Escape') {
+        const sid = inlineSkill.sid
+        e.preventDefault()
+        closeSkillPicker()
+        $('draft-' + sid)?.focus()
+        return
+      }
+      if (e.key === 'ArrowDown' && items.length) {
+        e.preventDefault()
+        inlineSkill.index = (inlineSkill.index + 1) % items.length
+        updateSkillPickerActive(inlineSkill.sid)
+        return
+      }
+      if (e.key === 'ArrowUp' && items.length) {
+        e.preventDefault()
+        inlineSkill.index = (inlineSkill.index - 1 + items.length) % items.length
+        updateSkillPickerActive(inlineSkill.sid)
+        return
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && items.length) {
+        e.preventDefault()
+        applySkillChoice(inlineSkill.sid, items[inlineSkill.index].name)
+        return
+      }
+      if (id === 'chosen' && e.key === 'Enter') {
+        e.preventDefault()
+        invoke('saveSkill:' + inlineSkill.sid)
+        return
+      }
+    }
     let action = ''
     if (e.ctrlKey && e.key.toLowerCase() === 'k') action = 'palette'
     if (e.ctrlKey && e.key.toLowerCase() === 'n') action = 'new'
     if (e.altKey && /^[1-3]$/.test(e.key)) action = 'layout:' + e.key
     if (e.key === 'Enter' && id === 'query') action = 'lookup'
-    if (e.ctrlKey && e.shiftKey && e.key === 'Enter' && id.startsWith('draft-')) action = 'queue:' + id.slice(6)
-    else if (e.ctrlKey && e.key === 'Enter' && id.startsWith('draft-')) action = 'send:' + id.slice(6)
+    if (id.startsWith('draft-')) {
+      const sid = id.slice(6)
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'Enter') action = 'queue:' + sid
+      else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') action = 'send:' + sid
+      else if (
+        e.key === 'Enter' &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !isCoarsePointer()
+      ) {
+        action = 'send:' + sid
+      }
+    }
     if (action) {
       e.preventDefault()
       invoke(action)
@@ -851,6 +1385,8 @@ setInterval(async () => {
     checking = false
   }
 }, 1600)
-refresh().catch((e) => {
-  $('app').textContent = 'Recall could not open your memory. ' + e.message
-})
+refresh()
+  .then(() => setTimeout(preloadSkills, 250))
+  .catch((e) => {
+    $('app').textContent = 'Recall could not open your memory. ' + e.message
+  })

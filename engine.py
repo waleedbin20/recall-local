@@ -24,6 +24,15 @@ class Engine:
         self.worker=None
         self.shutdown=threading.Event()
         self.revision=0
+        saved_sync=ws.pref(self.db,'last_sync',None)
+        if isinstance(saved_sync,dict):
+            self.status={
+                'phase':'idle',
+                'errors':list(saved_sync.get('errors') or [])[:20],
+                'failed':int(saved_sync.get('failed') or 0),
+                'files':int(saved_sync.get('files') or 0),
+                'lastSync':str(saved_sync.get('at') or ''),
+            }
 
     def close(self):
         self.shutdown.set()
@@ -56,7 +65,7 @@ class Engine:
             for i,(source,path) in enumerate(files):
                 if self.shutdown.is_set():
                     return
-                self.status=dict(phase='reading',done=i,total=len(files),errors=errors[:20])
+                self.status=dict(phase='reading',done=i,total=len(files),errors=errors[:20],lastSync=self.status.get('lastSync',''))
                 try:
                     if memory.ingest(db,source,path,force=str(path.resolve()) not in known,on_session=ws.record) is not None:
                         self.revision+=1
@@ -72,14 +81,17 @@ class Engine:
             if ws.refresh_ag_meta(db):
                 self.revision+=1
             def progress(done,total):
-                self.status=dict(phase='embedding',done=done,total=total,errors=errors[:20])
+                self.status=dict(phase='embedding',done=done,total=total,errors=errors[:20],lastSync=self.status.get('lastSync',''))
             indexed=self.model.index(db,progress,self.shutdown.is_set)
             if indexed:
                 self.revision+=1
-            self.status=dict(phase='idle',errors=errors[:20],failed=len(errors),files=len(files))
+            from datetime import datetime, timezone
+            synced_at=adapters.stamp(datetime.now(timezone.utc).isoformat())
+            ws.put(db,'last_sync',{'at':synced_at,'files':len(files),'failed':len(errors),'errors':errors[:20]})
+            self.status=dict(phase='idle',errors=errors[:20],failed=len(errors),files=len(files),lastSync=synced_at)
         except Exception as e:
             self.revision+=1
-            self.status=dict(phase='error',errors=[type(e).__name__+' while building memory'])
+            self.status=dict(phase='error',errors=[type(e).__name__+' while building memory'],lastSync=self.status.get('lastSync',''))
         finally:
             db.close()
 
@@ -159,6 +171,11 @@ class Engine:
                     db.execute('INSERT OR IGNORE INTO pinned VALUES(?)',(project,))
                 else:
                     db.execute('DELETE FROM pinned WHERE project=?',(project,))
+        elif method=='importChatgptMemories':
+            res=ws.import_chatgpt_memories(db,a.get('text',''),a.get('title') or 'ChatGPT Saved Memories (Manual Import)')
+            self.revision+=1
+            self.refresh()
+            return res
         elif method=='pinSession':
             ws._ensure_detail_cols(db)
             with db:
